@@ -77,7 +77,7 @@
 
 圖片辨識需要 Anthropic API key（只做「LaTeX → SVG / PDF / .tex」不需要）。擇一：
 
-- 桌面 / 網頁介面右上角工具列的**鑰匙圖示**（尚未設定時圖示右上角有紅點）
+- 桌面 / 網頁介面右上角「**…**」面板裡的 **API key**（尚未設定時「…」按鈕右上角有紅點）
 - 指令：`mathtran config --api-key <你的 KEY>`
 - 環境變數：`ANTHROPIC_API_KEY`
 
@@ -88,11 +88,13 @@
 
 ### 工具列：語言、配色、API key
 
-視窗右上角的工具列有三個圖示按鈕。語言和配色都是**三態按鈕**，每按一下輪流切到下一個狀態：
+Windows 桌面版**沒有系統標題列**：頂端工具列兼任標題列，左邊是程式圖示，空白處可以拖曳視窗（雙擊最大化／還原），最右邊是最小化、最大化、關閉。語言、配色、API key 三個按鈕收在「**…**」按鈕展開的面板裡（點面板外面或按 Esc 收起）。技術細節見 [無標題列視窗與「…」面板](https://github.com/codemee/mathtran/blob/main/docs/zh-TW/windows-titlebar.md)；想用系統標題列請執行 `mathtran gui --native-titlebar`。
 
-![工具列的三組狀態](https://raw.githubusercontent.com/codemee/mathtran/main/docs/images/toolbar-states.png)
+面板裡有三個項目。語言和配色都是**三態按鈕**，每按一下輪流切到下一個狀態（面板維持開著，方便連續點）：
 
-由左到右依序是「語言」「配色」「API key」；三列分別是三種狀態組合的實際樣子：
+![三個項目的圖示狀態](https://raw.githubusercontent.com/codemee/mathtran/main/docs/images/toolbar-states.png)
+
+由左到右依序是「語言」「配色」「API key」（圖中是舊版的橫排樣子，圖示相同）；三列分別是三種狀態組合的實際樣子：
 
 | 按鈕 | 輪流切換的狀態（圖示） | 說明 |
 |---|---|---|
@@ -100,7 +102,7 @@
 | 配色 | 半黑半白的圓 → 太陽 → 月亮 | 跟隨系統 → 淺色 → 深色。「跟隨系統」：依作業系統的深色 / 淺色模式決定 |
 | API key | 鑰匙 | 開啟設定對話框，可輸入 API key、**選擇辨識用的模型**；**尚未設定 API key 時，鑰匙右上角會有紅點** |
 
-滑鼠停在按鈕上會顯示目前狀態；切換後狀態列也會說明（例如「語言：English」）。
+面板裡每個項目都直接寫出目前狀態；切換後狀態列也會說明（例如「語言：English」）。
 
 **兩組配色**（只借用配色，沒有使用任何標誌或圖案；相關名稱與商標屬於各自的權利人，本專案與其無關）：
 

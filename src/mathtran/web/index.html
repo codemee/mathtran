@@ -40,26 +40,69 @@
 
   * { box-sizing:border-box }
   body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,"Microsoft JhengHei",sans-serif; padding-bottom:44px }
-  /* 工具列：靠右的三個圖示按鈕（語言、配色、API key） */
-  #toolbar { display:flex; justify-content:flex-end; align-items:center; gap:2px; padding:4px 20px 0 }
+  /* 工具列：左邊是圖示與名稱（桌面版兼任標題列），右邊是「…」按鈕，點開面板才有語言、配色、API key */
+  #toolbar { display:flex; align-items:center; gap:2px; padding:4px 20px 0 }
+  .grow { flex:1; align-self:stretch }
+  .brand { display:none; align-items:center; gap:8px; font-size:14px; font-weight:700 }
+  .brand img { width:34px; height:34px; pointer-events:none }
   .tb { position:relative; width:30px; height:30px; padding:0; border-radius:9px; background:transparent; color:var(--fg);
         display:inline-grid; place-items:center; border:0 }
   .tb:hover { background:color-mix(in srgb, var(--accent) 14%, transparent) }
   .tb svg { width:18px; height:18px; display:block }
   .tb .tbtxt { font-size:14px; font-weight:800; letter-spacing:-.3px }
   .tb .dot { position:absolute; top:3px; right:3px; width:8px; height:8px; border-radius:50%; background:var(--dot); border:1.5px solid var(--bg) }
-  main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; padding:6px 20px 16px }
+  .tb .dot[hidden] { display:none }
+  /* 「…」面板 */
+  .pop { position:relative; display:inline-flex; flex:none }
+  .panel { position:absolute; top:calc(100% + 6px); right:0; z-index:80; min-width:230px; padding:6px; display:flex; flex-direction:column; gap:2px;
+           background:var(--card); border-radius:12px; box-shadow:0 12px 36px rgba(0,0,0,.22), 0 0 0 1px var(--line) }
+  .panel[hidden] { display:none }
+  .panel .tb { width:auto; height:36px; display:flex; justify-content:flex-start; align-items:center; gap:10px; padding:0 12px; border-radius:8px; font-size:13px; white-space:nowrap; text-align:left }
+  .panel .tb svg, .panel .tb .tbtxt { flex:none; width:20px; height:20px; text-align:center; line-height:20px }
+  .panel .tb .dot { position:static; margin-left:auto; flex:none }
+  #moreBtn .dot { right:5px; top:5px }
+  /* 無框的桌面視窗（Windows）：工具列兼任標題列，右上角是自繪的最小化／最大化／關閉鈕，細節見 docs/zh-TW/windows-titlebar.md */
+  #win-ctrls { display:none; align-self:stretch; flex:none; margin-left:4px }
+  .custom-chrome #win-ctrls { display:flex }
+  .custom-chrome .brand { display:flex; align-self:stretch; padding:0 4px; margin-right:6px }  /* 圖示周圍整塊都能拖曳視窗 */
+  .custom-chrome #toolbar { height:54px; padding:0 0 0 14px; flex:none }
+  #win-ctrls button { display:grid; place-items:center; width:46px; height:auto; padding:0; border:0; border-radius:0; background:transparent; color:var(--fg); cursor:default }
+  #win-ctrls button svg { width:12px; height:12px; pointer-events:none }
+  #win-ctrls button:hover, #win-max.pointer-hover { background:color-mix(in srgb, var(--fg) 9%, transparent) }
+  #win-ctrls button:active, #win-max.pointer-down { background:color-mix(in srgb, var(--fg) 16%, transparent) }
+  #win-ctrls #win-close:hover { background:#e81123; color:#fff }
+  #win-ctrls #win-close:active { background:#f1707a; color:#fff }
+  #win-max[data-state="max"] .i-restore, #win-max[data-state="restore"] .i-max { display:none }
+  #win-ctrls #win-close { border-top-right-radius:8px }   /* Windows 11 的視窗右上角是圓角 */
+  #resize-handles { position:fixed; inset:0; z-index:1000; pointer-events:none }
+  #resize-handles[hidden] { display:none }
+  #resize-handles i { position:absolute; pointer-events:auto; touch-action:none }
+  #resize-handles [data-edge="n"] { top:0; left:12px; right:12px; height:4px; cursor:ns-resize }
+  #resize-handles [data-edge="s"] { bottom:0; left:12px; right:12px; height:5px; cursor:ns-resize }
+  #resize-handles [data-edge="w"] { left:0; top:12px; bottom:12px; width:5px; cursor:ew-resize }
+  #resize-handles [data-edge="e"] { right:0; top:12px; bottom:12px; width:5px; cursor:ew-resize }
+  #resize-handles [data-edge="nw"] { top:0; left:0; width:12px; height:12px; cursor:nwse-resize }
+  #resize-handles [data-edge="se"] { bottom:0; right:0; width:12px; height:12px; cursor:nwse-resize }
+  #resize-handles [data-edge="ne"] { top:0; right:0; width:12px; height:12px; cursor:nesw-resize }
+  #resize-handles [data-edge="sw"] { bottom:0; left:0; width:12px; height:12px; cursor:nesw-resize }
+  main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; padding:0 6px 6px }
   @media (max-width:800px) { main { grid-template-columns:1fr } }
   /* 寬螢幕：整個視窗不捲動，左右兩個窗格各自捲動（右邊內容多時用自己的捲軸）；窄螢幕上下堆疊時才讓整頁捲動 */
   @media (min-width:801px) {
     html, body { height:100% }
     body { display:flex; flex-direction:column; overflow:hidden }
     #toolbar { flex:none }
-    main { flex:1; min-height:0; grid-template-rows:minmax(0,1fr); padding-bottom:12px }
+    body { padding-bottom:0 }
+    body > #bar { position:static; flex:none }   /* 狀態列不再浮在下方：窗格直接接在它上面，下緣留白才會跟左右一致 */
+    main { flex:1; min-height:0; grid-template-rows:minmax(0,1fr); padding-bottom:6px }
     section { min-height:0; overflow-y:auto }
+    /* 捲軸細一點、軌道上下內縮，才不會把窗格的圓角蓋成方的 */
+    section::-webkit-scrollbar { width:10px }
+    section::-webkit-scrollbar-track { background:transparent; margin:10px 0 }
+    section::-webkit-scrollbar-thumb { background:color-mix(in srgb, var(--muted) 45%, transparent); border-radius:5px; border:2px solid transparent; background-clip:content-box }
     section > * { flex-shrink:0 }
   }
-  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:10px; min-width:0 }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:10px; min-width:0 }
   h2 { font-size:15px; margin:0; color:var(--fg); font-weight:700; display:flex; gap:10px; align-items:center; flex-wrap:wrap }
   /* 步驟編號：漸層圓形徽章 */
   .step { flex:none; width:28px; height:28px; border-radius:50%; display:inline-grid; place-items:center; color:var(--step-fg);
@@ -174,10 +217,32 @@
 </head>
 <body>
 <nav id="toolbar" role="toolbar">
-  <button class="tb" id="langBtn"></button>
-  <button class="tb" id="themeBtn"></button>
-  <button class="tb" id="keyBtn"></button>
+  <strong class="brand"><img src="/icon.svg" alt="MathTran"></strong>
+  <span class="grow"></span><!-- 工具列的空白處：桌面版可拖曳視窗 -->
+  <!-- 「…」面板：語言、配色（各有三種狀態，點一下換下一個）、API key -->
+  <span class="pop" id="moreWrap">
+    <button class="tb" id="moreBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="morePanel"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span id="moreDot" class="dot" hidden></span></button>
+    <div class="panel" id="morePanel" hidden>
+      <button class="tb" id="langBtn" type="button"></button>
+      <button class="tb" id="themeBtn" type="button"></button>
+      <button class="tb" id="keyBtn" type="button"></button>
+    </div>
+  </span>
+  <!-- 視窗按鈕：只有無框的桌面視窗才顯示（由 desktop 腳本啟用） -->
+  <div id="win-ctrls">
+    <button id="win-min" type="button"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M1.5 6h9"/></svg></button>
+    <button id="win-max" type="button" data-state="max">
+      <svg class="i-max" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="1.8" y="1.8" width="8.4" height="8.4" rx="1"/></svg>
+      <svg class="i-restore" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="1.8" y="3.8" width="6.4" height="6.4" rx="1"/><path d="M3.8 3.8V2.8a1 1 0 0 1 1-1h5.4a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1H8.2"/></svg>
+    </button>
+    <button id="win-close" type="button"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button>
+  </div>
 </nav>
+<!-- 邊緣縮放把手（無框視窗沒有系統邊框）：只有桌面版用，最大化時隱藏 -->
+<div id="resize-handles" hidden aria-hidden="true">
+  <i data-edge="n"></i><i data-edge="s"></i><i data-edge="e"></i><i data-edge="w"></i>
+  <i data-edge="ne"></i><i data-edge="nw"></i><i data-edge="se"></i><i data-edge="sw"></i>
+</div>
 <main>
   <section id="left">
     <h2><span class="step">1</span><span data-i18n="step1">圖片清單</span> <span id="count" class="hint"></span></h2>
@@ -348,7 +413,8 @@ const I18N = {
     tb_click: "（點擊切換）",
     tb_lang_system: "語言：跟隨系統", tb_lang_zh: "語言：繁體中文", tb_lang_en: "語言：English",
     tb_theme_system: "配色：跟隨系統", tb_theme_light: "配色：淺色（鋼彈 RX-78-2）", tb_theme_dark: "配色：深色（新世紀福音戰士）",
-    tb_key: "設定 Anthropic API key",
+    tb_key: "設定 Anthropic API key", tb_more: "更多（語言、配色、API key）",
+    win_min: "最小化", win_max: "最大化", win_restore: "還原", win_close: "關閉",
     m_lang: "語言：{name}", m_theme: "配色：{name}",
     ln_system: "跟隨系統", ln_zh: "繁體中文", ln_en: "English",
     th_system: "跟隨系統", th_light: "淺色（鋼彈 RX-78-2）", th_dark: "深色（新世紀福音戰士）",
@@ -434,7 +500,8 @@ const I18N = {
     tb_click: " (click to switch)",
     tb_lang_system: "Language: follow system", tb_lang_zh: "Language: Traditional Chinese", tb_lang_en: "Language: English",
     tb_theme_system: "Theme: follow system", tb_theme_light: "Theme: light (RX-78-2)", tb_theme_dark: "Theme: dark (Evangelion)",
-    tb_key: "Set the Anthropic API key",
+    tb_key: "Set the Anthropic API key", tb_more: "More (language, theme, API key)",
+    win_min: "Minimize", win_max: "Maximize", win_restore: "Restore", win_close: "Close",
     m_lang: "Language: {name}", m_theme: "Theme: {name}",
     ln_system: "follow system", ln_zh: "Traditional Chinese", ln_en: "English",
     th_system: "follow system", th_light: "light (RX-78-2)", th_dark: "dark (Evangelion)",
@@ -501,19 +568,35 @@ const ICONS = {
   key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15.5" r="4"/><path d="M11 12.5 20 3.5M16.5 7l3 3M14 9.5l2 2"/></svg>',
 };
 const LANG_KEY = { "system": "system", "zh-TW": "zh", "en": "en" };
+// 面板裡的項目：圖示 + 文字說明（語言、配色的說明就是目前的狀態，點一下換下一個）
 function renderToolbar() {
   const lp = S.settings.lang, tp = S.settings.theme;
-  $("langBtn").innerHTML = lp === "system" ? ICONS.globe : `<span class="tbtxt">${lp === "zh-TW" ? "中" : "En"}</span>`;
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  $("langBtn").innerHTML = (lp === "system" ? ICONS.globe : `<span class="tbtxt">${lp === "zh-TW" ? "中" : "En"}</span>`)
+    + `<span>${esc(t("tb_lang_" + LANG_KEY[lp]))}</span>`;
   const lt = t("tb_lang_" + LANG_KEY[lp]) + t("tb_click");
   $("langBtn").title = lt; $("langBtn").setAttribute("aria-label", lt);
-  $("themeBtn").innerHTML = tp === "system" ? ICONS.half : tp === "light" ? ICONS.sun : ICONS.moon;
+  $("themeBtn").innerHTML = (tp === "system" ? ICONS.half : tp === "light" ? ICONS.sun : ICONS.moon)
+    + `<span>${esc(t("tb_theme_" + tp))}</span>`;
   const tt = t("tb_theme_" + tp) + t("tb_click");
   $("themeBtn").title = tt; $("themeBtn").setAttribute("aria-label", tt);
   const dot = $("keyBtn").querySelector(".dot");
-  $("keyBtn").innerHTML = ICONS.key + '<span class="dot" hidden></span>';
+  $("keyBtn").innerHTML = ICONS.key + `<span>${esc(t("tb_key"))}</span><span class="dot" hidden></span>`;
   if (dot) $("keyBtn").querySelector(".dot").hidden = dot.hidden;   // 重畫圖示不要把紅點狀態弄丟
   $("keyBtn").title = t("tb_key"); $("keyBtn").setAttribute("aria-label", t("tb_key"));
+  $("moreBtn").title = t("tb_more"); $("moreBtn").setAttribute("aria-label", t("tb_more"));
+  $("win-min").title = t("win_min"); $("win-min").setAttribute("aria-label", t("win_min"));
+  $("win-close").title = t("win_close"); $("win-close").setAttribute("aria-label", t("win_close"));
+  window.repaintDesktop && window.repaintDesktop();   // 桌面版：更新最大化／還原鈕的提示
 }
+// 「…」面板：點外面、按 Esc 或開啟 API key 對話框就收起來；語言、配色切換後面板維持開著，方便連續點
+function setMore(open) {
+  $("morePanel").hidden = !open;
+  $("moreBtn").setAttribute("aria-expanded", open ? "true" : "false");
+}
+$("moreBtn").onclick = () => setMore($("morePanel").hidden);
+document.addEventListener("click", e => { if (!e.target.closest("#moreWrap")) setMore(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("morePanel").hidden) { setMore(false); $("moreBtn").focus(); } });
 function applyTheme() {
   const th = S.settings.theme;
   if (th === "system") delete document.documentElement.dataset.theme;
@@ -1219,7 +1302,7 @@ async function loadModels() {
   $("modelHint").textContent = m.locked ? t("kd_model_locked", { model: m.current }) : t("kd_model_hint", { def: m.default });
 }
 $("modelSel").onchange = () => { $("modelIn").hidden = $("modelSel").value !== ""; if (!$("modelIn").hidden) $("modelIn").focus(); };
-$("keyBtn").onclick = () => { $("keyDlg").showModal(); loadModels(); };
+$("keyBtn").onclick = () => { setMore(false); $("keyDlg").showModal(); loadModels(); };
 $("keySave").onclick = async () => {
   const k = $("keyIn").value.trim();
   const body = {};
@@ -1247,6 +1330,7 @@ async function health() {
     const model = h.model ? `<span title="${esc(t("h_model_tip"))}">${esc(t("h_model", { model: h.model }))}</span>　` : "";
     $("health").innerHTML = model + item(h.api_key, "h_key_ok", "h_key_bad") + "　" + item(h.tectonic, "h_tec_ok", "h_tec_bad");
     const dot = $("keyBtn").querySelector(".dot"); if (dot) dot.hidden = !!h.api_key;   // 還沒設定 API key：圖示右上角顯示紅點
+    $("moreDot").hidden = !!h.api_key;   // 面板收起來時，「…」按鈕上也要看得到提醒
   } catch (e) { /* 伺服器暫時沒回應就維持原狀 */ }
 }
 
@@ -1263,6 +1347,127 @@ async function health() {
   applyStatic(); renderToolbar(); renderList(); syncRight();
   status("ready");
   health();
+})();
+</script>
+<script>
+// ====================== 桌面版（pywebview，Windows 無框視窗） ======================
+// 自繪視窗按鈕、拖曳區域、邊緣縮放。瀏覽器模式沒有 window.pywebview，這段什麼都不會做。
+// 做法同 PDFTran / TubeTran，細節見 docs/zh-TW/windows-titlebar.md。
+(function () {
+  const root = document.documentElement, bar = $("toolbar"), brand = bar.querySelector(".brand"), fill = bar.querySelector(".grow");
+  const maxBtn = $("win-max");
+  let api = null, maximized = false;
+
+  function paint() {
+    root.classList.toggle("maxed", maximized);
+    maxBtn.dataset.state = maximized ? "restore" : "max";
+    maxBtn.title = t(maximized ? "win_restore" : "win_max");
+    maxBtn.setAttribute("aria-label", maxBtn.title);
+    // 工具列空白處與圖示可拖曳視窗（pywebview 只認「直接點到」帶這個 class 的元素，裡面的按鈕不受影響）；最大化時不能拖曳
+    for (const el of [bar, brand, fill]) el.classList.toggle("pywebview-drag-region", !maximized);
+    $("resize-handles").hidden = maximized;
+    reportMaxButton();
+  }
+
+  // Windows 11 貼齊版面：後端要在最大化鈕上蓋一個透明子視窗，所以按鈕位置或縮放比例改變時回報。
+  // 蓋住之後滑鼠事件到不了這裡，懸停與按下的外觀由後端通知（__maxButtonState）。
+  let lastRect = "";
+  function reportMaxButton() {
+    if (!api || !api.set_max_button) return;
+    const r = maxBtn.getBoundingClientRect(), k = window.devicePixelRatio || 1;
+    const key = [r.left, r.top, r.width, r.height, k].join();
+    if (key === lastRect) return;
+    lastRect = key;
+    api.set_max_button(r.left, r.top, r.width, r.height, k);
+  }
+  window.__maxButtonState = s => {
+    maxBtn.classList.toggle("pointer-hover", s === 1);
+    maxBtn.classList.toggle("pointer-down", s === 2);
+  };
+
+  async function toggleMax() {
+    try { maximized = !!(await api.window_toggle_maximize()).maximized; paint(); } catch (_) {}
+  }
+
+  function setupResize() {
+    for (const h of $("resize-handles").children) {
+      h.addEventListener("pointerdown", e => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const edge = h.dataset.edge, k = window.devicePixelRatio || 1, sx = e.screenX, sy = e.screenY;
+        let seq = 0, pending = null, raf = 0;
+        h.setPointerCapture(e.pointerId);
+        api.resize_begin(edge, k);
+        // 每個畫面更新只送一次最新的位移（螢幕座標 × 縮放比例 = 實體像素），避免橋接被淹沒
+        const send = () => { raf = 0; if (pending) { api.resize_to(edge, pending.dx, pending.dy, ++seq); pending = null; } };
+        const move = ev => {
+          pending = { dx: Math.round((ev.screenX - sx) * k), dy: Math.round((ev.screenY - sy) * k) };
+          if (!raf) raf = requestAnimationFrame(send);
+        };
+        const up = ev => {
+          h.removeEventListener("pointermove", move);
+          h.removeEventListener("pointerup", up);
+          h.removeEventListener("pointercancel", up);
+          move(ev); send();
+          api.resize_end();
+        };
+        h.addEventListener("pointermove", move);
+        h.addEventListener("pointerup", up);
+        h.addEventListener("pointercancel", up);
+      });
+    }
+  }
+
+  // 拖曳本身由 pywebview 處理；這裡只「通知系統」：真的開始移動（超過 4 像素）時廣播「開始被移動」，放開時廣播「結束」，
+  // FancyZones 靠這兩個事件才會在 Shift 拖曳時顯示區域並吸附。單純點一下不算拖曳。
+  const isDragTarget = el => el === bar || el === brand || el === fill;
+  function setupDrag() {
+    let down = null, begun = false;
+    bar.addEventListener("mousedown", e => {
+      if (e.button !== 0 || maximized || !isDragTarget(e.target)) return;
+      down = { x: e.screenX, y: e.screenY }; begun = false;
+    });
+    window.addEventListener("mousemove", e => {
+      if (!down || begun) return;
+      if (Math.abs(e.screenX - down.x) + Math.abs(e.screenY - down.y) >= 4) { begun = true; api.window_move_begin(); }
+    });
+    const finish = () => { if (begun) api.window_move_end(); down = null; begun = false; };
+    window.addEventListener("mouseup", finish);
+    window.addEventListener("blur", finish);
+  }
+
+  async function init() {
+    if (api) return;
+    api = window.pywebview && window.pywebview.api;
+    if (!api || !api.window_state) { api = null; return; }
+    let s;
+    try { s = await api.window_state(); } catch (_) { api = null; return; }
+    if (!s.custom) return;   // 使用系統標題列：不需要自製按鈕
+    root.classList.add("custom-chrome");
+    maximized = !!s.maximized;
+    paint();
+    setupResize();
+    $("win-min").addEventListener("click", () => api.window_minimize());
+    maxBtn.addEventListener("click", toggleMax);
+    $("win-close").addEventListener("click", () => api.window_close());
+    bar.addEventListener("dblclick", e => { if (isDragTarget(e.target)) toggleMax(); });
+    setupDrag();
+    window.repaintDesktop = paint;   // 切換介面語言時更新按鈕提示
+    new ResizeObserver(reportMaxButton).observe(bar);
+    window.addEventListener("resize", reportMaxButton);
+    setInterval(reportMaxButton, 2000);   // 保險：位置在其他情況下變動（字型載入、縮放）也跟得上
+    let timer = 0;
+    // 視窗大小被外部改變（視窗管理程式、貼齊等）時，重新向後端確認是否仍是最大化，讓按鈕與縮放把手跟著對
+    window.addEventListener("resize", () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        try { const st = await api.window_state(); if (!!st.maximized !== maximized) { maximized = !!st.maximized; paint(); } } catch (_) {}
+      }, 150);
+    });
+  }
+
+  if (window.pywebview && window.pywebview.api) init();
+  else window.addEventListener("pywebviewready", init);
 })();
 </script>
 </body>

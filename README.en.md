@@ -77,7 +77,7 @@ Steps:
 
 Image recognition needs an Anthropic API key (not needed for LaTeX → SVG / PDF / .tex only). Any one of:
 
-- The **key icon** in the toolbar at the top right of the desktop / web UI (a red dot on it means no key is set yet)
+- **API key** in the "**…**" panel at the top right of the desktop / web UI (a red dot on the "…" button means no key is set yet)
 - Command: `mathtran config --api-key <YOUR_KEY>`
 - Environment variable: `ANTHROPIC_API_KEY`
 
@@ -88,11 +88,13 @@ Image recognition needs an Anthropic API key (not needed for LaTeX → SVG / PDF
 
 ### Toolbar: language, theme, API key
 
-The toolbar at the top right has three icon buttons. Language and theme are **three-state buttons**: each click moves to the next state.
+The Windows desktop app has **no system title bar**: the top toolbar doubles as the title bar. It shows the app icon on the left, empty space that drags the window (double-click to maximize / restore), and minimize, maximize and close on the far right. Language, theme and API key live in a panel opened by the "**…**" button (click outside or press Esc to close it). Details: [Frameless window and the "…" panel](https://github.com/codemee/mathtran/blob/main/docs/en/windows-titlebar.md); to keep the system title bar run `mathtran gui --native-titlebar`.
 
-![The three toolbar states](https://raw.githubusercontent.com/codemee/mathtran/main/docs/images/toolbar-states.png)
+The panel has three items. Language and theme are **three-state buttons**: each click moves to the next state (the panel stays open for repeated clicks).
 
-From left to right: language, theme, API key. The three rows show three combinations of states as they actually look:
+![The icons of the three items](https://raw.githubusercontent.com/codemee/mathtran/main/docs/images/toolbar-states.png)
+
+From left to right: language, theme, API key (the picture shows the older horizontal layout; the icons are the same). The three rows show three combinations of states as they actually look:
 
 | Button | States it cycles through (icon) | Notes |
 |---|---|---|
@@ -100,7 +102,7 @@ From left to right: language, theme, API key. The three rows show three combinat
 | Theme | half-black-half-white circle → sun → moon | Follow system → light → dark. "Follow system" follows the operating system's dark / light mode |
 | API key | key | Opens the settings dialog to enter the API key and **choose the recognition model**; **a red dot on the key means no key is set yet** |
 
-Hovering a button shows its current state, and the status bar confirms the change (for example "Language: English").
+Each item in the panel spells out its current state, and the status bar confirms the change (for example "Language: English").
 
 **Two color schemes** (colors only — no logos or artwork are used; the names and trademarks belong to their respective owners and this project is not affiliated with them):
 

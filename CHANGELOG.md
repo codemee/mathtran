@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-05
+
+Windows 桌面版改成沒有系統標題列，工具列收進「…」面板。 / The Windows desktop app drops the system title bar and tucks the toolbar into a "…" panel.
+
+### 繁體中文
+
+- Windows 桌面版**沒有系統標題列**：頂端工具列兼任標題列（左邊是圖示，空白處可拖曳、雙擊最大化／還原），右上角是自繪的最小化／最大化／關閉鈕；支援邊緣縮放、FancyZones 與 Windows 11 貼齊版面。`mathtran gui --native-titlebar` 可改回系統標題列
+- 語言、配色、API key 三個按鈕收進「**…**」按鈕展開的面板，每項直接寫出目前狀態；尚未設定 API key 時「…」按鈕上也有紅點
+- 兩個窗格四周的留白縮小為一致的 6 點，狀態列不再壓住窗格下緣，右側窗格的圓角不再被捲軸蓋住
+- 新增技術文件：[無標題列視窗與「…」面板](docs/zh-TW/windows-titlebar.md)
+
+### English
+
+- The Windows desktop app has **no system title bar**: the top toolbar doubles as the title bar (icon on the left, empty space drags the window, double-click maximizes / restores) with self-drawn minimize / maximize / close buttons at the top right; edge resizing, FancyZones and Windows 11 Snap Layouts work. `mathtran gui --native-titlebar` goes back to the system title bar
+- Language, theme and API key moved into a panel opened by the "**…**" button; each item spells out its current state, and the "…" button shows the red dot while no API key is set
+- The margins around the two panes shrink to a uniform 6 px, the status bar no longer covers the panes' bottom edge, and the right pane's rounded corners are no longer hidden by the scrollbar
+- New technical doc: [Frameless window and the "…" panel](docs/en/windows-titlebar.md)
+
 ## [0.1.7] - 2026-11-28
 
 命令列的一輪補強：版本、`.tex` 輸出、批次處理。 / Command-line upgrades: version, `.tex` output and batch jobs.

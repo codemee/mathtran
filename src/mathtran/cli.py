@@ -249,11 +249,13 @@ def serve_cmd(port: int = 8765, open_browser: bool = typer.Option(True, "--open/
 
 
 @app.command("gui")
-def gui_cmd():
+def gui_cmd(
+    native_titlebar: bool = typer.Option(False, "--native-titlebar", help="Windows：使用系統標題列（預設是無標題列、工具列兼任）"),
+):
     """啟動桌面視窗。"""
     from .desktop import main
 
-    main()
+    main(native_titlebar=native_titlebar)
 
 
 if __name__ == "__main__":
