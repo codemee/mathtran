@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-07
+
+修正 macOS 桌面版的 App 選單沒有中文。 / Fix the macOS app menu not being localized.
+
+### 繁體中文
+
+- macOS 桌面版：App 選單（關於、服務、隱藏、結束）與編輯、檢視選單改為**繁體中文**（pywebview 的選單預設是英文）
+- 修正從 Finder／`open` 啟動的 macOS App 沒有 `LANG` 環境變數，導致系統語言被誤判成英文；現在會讀系統偏好設定的語言
+
+### English
+
+- macOS desktop app: the app menu (About, Services, Hide, Quit) and the Edit/View menus are now in **Traditional Chinese** on zh-TW systems (pywebview's menus are English by default)
+- Fix the system language being detected as English when the macOS app is launched from Finder or `open` (no `LANG` in the environment); it now reads the system preference
+
 ## [0.1.9] - 2026-12-07
 
 macOS 桌面版的工具列也兼任標題列。 / On macOS the toolbar now doubles as the title bar too.

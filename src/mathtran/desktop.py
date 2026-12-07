@@ -16,6 +16,7 @@ import uvicorn
 import webview
 
 from . import APP_TITLE, winctl
+from .core import i18n
 from .server import app
 
 MIN_WINDOW_SIZE = (640, 480)   # 邊緣縮放的最小尺寸（CSS 像素）；pywebview 的 min_size 也用它
@@ -346,6 +347,34 @@ def _set_window_icon() -> None:
             user32.SendMessageW(hwnd, WM_SETICON, kind, h)
 
 
+# pywebview 自己建立 macOS 的 App／編輯／檢視選單，文字預設是英文，要自行提供翻譯
+_ZH_TW_LOCALIZATION = {
+    "global.quitConfirmation": "確定要結束嗎？",
+    "global.ok": "好",
+    "global.quit": "結束",
+    "global.cancel": "取消",
+    "global.saveFile": "儲存檔案",
+    "cocoa.menu.about": "關於",
+    "cocoa.menu.services": "服務",
+    "cocoa.menu.view": "檢視",
+    "cocoa.menu.edit": "編輯",
+    "cocoa.menu.hide": "隱藏",
+    "cocoa.menu.hideOthers": "隱藏其他",
+    "cocoa.menu.showAll": "全部顯示",
+    "cocoa.menu.quit": "結束",
+    "cocoa.menu.fullscreen": "進入全螢幕",
+    "cocoa.menu.cut": "剪下",
+    "cocoa.menu.copy": "拷貝",
+    "cocoa.menu.paste": "貼上",
+    "cocoa.menu.selectAll": "全選",
+    "windows.fileFilter.allFiles": "所有檔案",
+    "windows.fileFilter.otherFiles": "其他檔案類型",
+    "linux.openFile": "開啟檔案",
+    "linux.openFiles": "開啟檔案",
+    "linux.openFolder": "開啟資料夾",
+}
+
+
 def main(native_titlebar: bool = False) -> None:
     native_titlebar = native_titlebar or "--native-titlebar" in sys.argv[1:]   # 打包版的 MathTran.exe 直接讀命令列
     port = _free_port()
@@ -367,7 +396,8 @@ def main(native_titlebar: bool = False) -> None:
         js_api=api, frameless=custom, easy_drag=False,
     )
     api._window.events.shown += api._on_shown
-    webview.start(_set_window_icon)
+    localization = _ZH_TW_LOCALIZATION if i18n.system_lang() == "zh-TW" else {}
+    webview.start(_set_window_icon, localization=localization)
     server.should_exit = True
 
 

@@ -39,6 +39,15 @@ def system_lang() -> str:
             return "zh-TW" if (lang_id & 0xFF) == 0x04 else "en"   # 0x04 = LANG_CHINESE
         except Exception:
             pass
+    if sys.platform == "darwin":   # 從 Finder／open 啟動的 App 沒有 LANG 環境變數，要讀系統偏好
+        try:
+            from Foundation import NSLocale
+
+            found = normalize(str(NSLocale.preferredLanguages()[0]))
+            if found:
+                return found
+        except Exception:
+            pass
     for var in ("LC_ALL", "LC_MESSAGES", "LANG"):
         found = normalize(os.environ.get(var))
         if found:
