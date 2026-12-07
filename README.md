@@ -88,7 +88,7 @@
 
 ### 工具列：語言、配色、API key
 
-Windows 桌面版**沒有系統標題列**：頂端工具列兼任標題列，左邊是程式圖示，空白處可以拖曳視窗（雙擊最大化／還原），最右邊是最小化、最大化、關閉。語言、配色、API key 三個按鈕收在「**…**」按鈕展開的面板裡（點面板外面或按 Esc 收起）。技術細節見 [無標題列視窗與「…」面板](https://github.com/codemee/mathtran/blob/main/docs/zh-TW/windows-titlebar.md)；想用系統標題列請執行 `mathtran gui --native-titlebar`。
+Windows 桌面版**沒有系統標題列**：頂端工具列兼任標題列，左邊是程式圖示，空白處可以拖曳視窗（雙擊最大化／還原），最右邊是最小化、最大化、關閉。語言、配色、API key 三個按鈕收在「**…**」按鈕展開的面板裡（點面板外面或按 Esc 收起）。技術細節見 [無標題列視窗與「…」面板](https://github.com/codemee/mathtran/blob/main/docs/zh-TW/windows-titlebar.md)；想用系統標題列請執行 `mathtran gui --native-titlebar`。macOS 桌面版則保留紅黃綠按鈕、讓標題列透明，工具列同樣兼任標題列。
 
 面板裡有三個項目。語言和配色都是**三態按鈕**，每按一下輪流切到下一個狀態（面板維持開著，方便連續點）：
 

@@ -62,8 +62,10 @@ class Api:
     所以必須用 _window。
     """
 
-    def __init__(self, custom_chrome: bool = False) -> None:
+    def __init__(self, custom_chrome: bool = False, mac_unified: bool = False) -> None:
         self._window: webview.Window | None = None
+        # mac_unified：macOS 保留系統的紅黃綠按鈕，但標題列透明、網頁內容延伸到最上緣，工具列就是標題列
+        self._mac_unified = mac_unified
         # custom_chrome：視窗沒有系統標題列與邊框，頁面自己畫最小化／最大化／關閉鈕、處理拖曳與邊緣縮放（只有 Windows）
         self._custom = custom_chrome
         self._maximized = False
@@ -96,6 +98,70 @@ class Api:
 
     def _on_shown(self) -> None:
         self._apply_resizable_frame()
+        if self._mac_unified:
+            self._apply_mac_unified_titlebar()
+
+    # ---- macOS：透明標題列 + 空 NSToolbar（docs/zh-TW/macos-titlebar.md） ----
+    def _apply_mac_unified_titlebar(self) -> None:
+        try:
+            from AppKit import (
+                NSColor, NSNotificationCenter, NSWindowStyleMaskFullSizeContentView, NSWindowTitleHidden,
+            )
+            from PyObjCTools import AppHelper
+        except ImportError as e:
+            self._mac_unified = False
+            print(f"cannot set up the macOS transparent title bar: {e}", file=sys.stderr)
+            return
+
+        def apply():  # NSWindow 只能在主執行緒修改，而 shown 事件在背景執行緒觸發
+            try:
+                win = self._window.native   # pywebview 的 native 本身就是 NSWindow
+                win.setStyleMask_(win.styleMask() | NSWindowStyleMaskFullSizeContentView)
+                win.setTitlebarAppearsTransparent_(True)
+                win.setTitleVisibility_(NSWindowTitleHidden)
+                # pywebview 在非無框模式會把標題列檢視塗成 windowBackgroundColor（那條灰色），改回透明才看得到網頁
+                win.contentView().superview().subviews().lastObject().setBackgroundColor_(NSColor.clearColor())
+                self._install_mac_toolbar(win)
+                nc = NSNotificationCenter.defaultCenter()
+                for name in ("NSWindowDidEnterFullScreenNotification", "NSWindowDidExitFullScreenNotification"):
+                    nc.addObserverForName_object_queue_usingBlock_(name, win, None, lambda _n: self._sync_mac_fullscreen(win))
+            except Exception as e:  # noqa: BLE001 - 失敗就維持原本的系統標題列外觀
+                print(f"cannot set up the macOS transparent title bar: {e}", file=sys.stderr)
+
+        AppHelper.callAfter(apply)
+
+    @staticmethod
+    def _install_mac_toolbar(win) -> None:
+        """裝一個空的 NSToolbar：讓 AppKit 自己把紅黃綠按鈕排在列高 MAC_TOOLBAR_HEIGHT 的中央，
+        不要手動改 standardWindowButton 的 frame。實際的工具列仍是網頁畫的。主執行緒呼叫。"""
+        from AppKit import NSToolbar
+
+        toolbar = NSToolbar.alloc().initWithIdentifier_("mathtran-titlebar")
+        toolbar.setShowsBaselineSeparator_(False)
+        win.setToolbar_(toolbar)
+        win.setToolbarStyle_(3)   # NSWindowToolbarStyleUnified（標題列 52pt）；4 較矮，2 會讓按鈕落到工具列下緣
+
+    def _sync_mac_fullscreen(self, win) -> None:
+        """原生全螢幕：隱藏空 NSToolbar（Tahoe 會自動隱藏而遮住網頁工具列），並通知網頁收掉左側讓位。"""
+        fs = bool(win.styleMask() & (1 << 14))
+        toolbar = win.toolbar()
+        if toolbar is not None and toolbar.isVisible() == fs:
+            toolbar.setVisible_(not fs)
+        js = f"document.documentElement.classList.toggle('mac-fs', {'true' if fs else 'false'})"
+        # evaluate_js 會等網頁回應，不能卡在主執行緒
+        threading.Thread(target=lambda: self._window.evaluate_js(js), daemon=True).start()
+
+    def window_mac_zoom(self) -> None:
+        """雙擊工具列空白處＝系統的「縮放」（和點綠色按鈕、雙擊原生標題列相同，最大化／還原）。"""
+        if not self._mac_unified or self._window is None:
+            return
+        try:
+            from PyObjCTools import AppHelper
+
+            win = self._window.native
+            AppHelper.callAfter(lambda: win.zoom_(None))   # NSWindow 只能在主執行緒操作
+        except Exception as e:  # noqa: BLE001
+            print(f"cannot zoom the window: {e}", file=sys.stderr)
 
     def _sync_maximized(self) -> None:
         if self._custom:
@@ -105,7 +171,10 @@ class Api:
 
     def window_state(self) -> dict:
         self._sync_maximized()
-        return {"custom": self._custom, "maximized": self._maximized}
+        state = {"custom": self._custom, "maximized": self._maximized}
+        if self._mac_unified:   # 只有 macOS 透明標題列才多這個欄位
+            state["mac_unified"] = True
+        return state
 
     # ---- 自繪的視窗按鈕 ----
     def window_minimize(self) -> None:
@@ -287,9 +356,9 @@ def main(native_titlebar: bool = False) -> None:
     while not server.started:
         time.sleep(0.05)
     # Windows 預設沒有系統標題列：工具列兼任標題列（docs/zh-TW/windows-titlebar.md）。
-    # macOS / Linux 與 --native-titlebar 維持系統標題列。
+    # macOS 保留紅黃綠按鈕、標題列透明（docs/zh-TW/macos-titlebar.md）；Linux 與 --native-titlebar 維持系統標題列。
     custom = sys.platform == "win32" and not native_titlebar
-    api = Api(custom_chrome=custom)
+    api = Api(custom_chrome=custom, mac_unified=sys.platform == "darwin" and not native_titlebar)
     # easy_drag=False：預設「整頁都能拖曳」會吃掉文字選取；只有 .pywebview-drag-region（工具列空白處）能拖，
     # DIRECT_TARGET_ONLY 讓區域內的按鈕仍可點擊。
     webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True

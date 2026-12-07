@@ -38,7 +38,16 @@ Clicking outside the panel or pressing Esc closes it. In browser mode (`mathtran
 |---|---|---|
 | Windows (default) | drawn by the page (this document) | 8 transparent handles + the native border |
 | Windows (`mathtran gui --native-titlebar`) | system | system |
-| macOS, Linux | system | system |
+| macOS (default) | transparent title bar, the toolbar extends to the top edge and the traffic lights stay (see below) | system |
+| macOS (`--native-titlebar`), Linux | system | system |
+
+## macOS: transparent title bar
+
+macOS does not draw its own window buttons. It keeps the system traffic lights, makes the title bar transparent and extends the page to the top edge of the window, so the toolbar is the title bar. Same approach as [TubeTran](https://github.com/codemee/tubetran/blob/main/docs/en/macos-titlebar.md):
+
+- After the window is shown, `desktop.py` (on the main thread) sets `NSWindowStyleMaskFullSizeContentView`, a transparent title bar and a hidden title, makes the title-bar background pywebview paints transparent, and installs an empty `NSToolbar` (`toolbarStyle = 3`, unified, 52 pt title bar). AppKit positions the traffic lights; never move them by hand.
+- The page gets the `mac-unified` class: a 52 px toolbar with 102 px reserved on the left for the traffic lights; empty space is a drag region and a double-click calls `window_mac_zoom` (the system "zoom"). Entering / leaving native full screen toggles `mac-fs`, which drops the left reserve, and hides the empty toolbar.
+- The new large traffic lights need an executable built with SDK ≥ 26. PyInstaller rewrites the SDK to Python's (uv's Python is 15.0), so `packaging/mathtran.spec` restores it and re-signs; **running from source (`uv run mathtran gui`) always shows the old small buttons, which is expected.**
 
 ## Code
 

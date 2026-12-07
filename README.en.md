@@ -88,7 +88,7 @@ Image recognition needs an Anthropic API key (not needed for LaTeX → SVG / PDF
 
 ### Toolbar: language, theme, API key
 
-The Windows desktop app has **no system title bar**: the top toolbar doubles as the title bar. It shows the app icon on the left, empty space that drags the window (double-click to maximize / restore), and minimize, maximize and close on the far right. Language, theme and API key live in a panel opened by the "**…**" button (click outside or press Esc to close it). Details: [Frameless window and the "…" panel](https://github.com/codemee/mathtran/blob/main/docs/en/windows-titlebar.md); to keep the system title bar run `mathtran gui --native-titlebar`.
+The Windows desktop app has **no system title bar**: the top toolbar doubles as the title bar. It shows the app icon on the left, empty space that drags the window (double-click to maximize / restore), and minimize, maximize and close on the far right. Language, theme and API key live in a panel opened by the "**…**" button (click outside or press Esc to close it). Details: [Frameless window and the "…" panel](https://github.com/codemee/mathtran/blob/main/docs/en/windows-titlebar.md); to keep the system title bar run `mathtran gui --native-titlebar`. The macOS desktop app keeps the traffic-light buttons and makes the title bar transparent, so its toolbar doubles as the title bar too.
 
 The panel has three items. Language and theme are **three-state buttons**: each click moves to the next state (the panel stays open for repeated clicks).
 

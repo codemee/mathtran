@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-07
+
+macOS 桌面版的工具列也兼任標題列。 / On macOS the toolbar now doubles as the title bar too.
+
+### 繁體中文
+
+- macOS 桌面版：**工具列兼任標題列**（標題列透明、保留紅黃綠按鈕，空白處可拖曳、雙擊縮放，原生全螢幕也正常）；`--native-titlebar` 可改回系統標題列
+- 技術文件[無標題列視窗與「…」面板](docs/zh-TW/windows-titlebar.md)補上 macOS 一節；打包時恢復 SDK 版本，才會畫新版大按鈕
+
+### English
+
+- macOS desktop app: the **toolbar doubles as the title bar** (transparent title bar, traffic-light buttons kept, empty space drags, double-click zooms, native full screen works); `--native-titlebar` goes back to the system title bar
+- The technical doc [Frameless window and the "…" panel](docs/en/windows-titlebar.md) gains a macOS section; packaging restores the SDK version so the new large traffic lights are drawn
+
 ## [0.1.8] - 2026-12-05
 
 Windows 桌面版改成沒有系統標題列，工具列收進「…」面板。 / The Windows desktop app drops the system title bar and tucks the toolbar into a "…" panel.

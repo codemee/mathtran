@@ -74,6 +74,9 @@
   #win-ctrls #win-close:active { background:#f1707a; color:#fff }
   #win-max[data-state="max"] .i-restore, #win-max[data-state="restore"] .i-max { display:none }
   #win-ctrls #win-close { border-top-right-radius:8px }   /* Windows 11 的視窗右上角是圓角 */
+  /* macOS 透明標題列：工具列延伸到視窗最上緣，左側讓出紅黃綠按鈕，列高 52 要等於 desktop.py 的 unified 標題列，細節見 docs/zh-TW/macos-titlebar.md */
+  .mac-unified #toolbar { box-sizing:border-box; height:52px; padding:0 14px 0 102px; flex:none }
+  .mac-unified.mac-fs #toolbar { padding-left:20px }   /* 原生全螢幕沒有紅黃綠按鈕 */
   #resize-handles { position:fixed; inset:0; z-index:1000; pointer-events:none }
   #resize-handles[hidden] { display:none }
   #resize-handles i { position:absolute; pointer-events:auto; touch-action:none }
@@ -1442,6 +1445,12 @@ async function health() {
     if (!api || !api.window_state) { api = null; return; }
     let s;
     try { s = await api.window_state(); } catch (_) { api = null; return; }
+    if (s.mac_unified) {   // macOS：標題列透明，工具列就是標題列；紅黃綠按鈕由系統畫在左上角
+      root.classList.add("mac-unified");
+      for (const el of [bar, fill]) el.classList.add("pywebview-drag-region");
+      bar.addEventListener("dblclick", e => { if (e.target === bar || e.target === fill) api.window_mac_zoom(); });
+      return;
+    }
     if (!s.custom) return;   // 使用系統標題列：不需要自製按鈕
     root.classList.add("custom-chrome");
     maximized = !!s.maximized;

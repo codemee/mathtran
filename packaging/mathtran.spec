@@ -64,6 +64,16 @@ exe = EXE(
     console=False,          # 視窗程式，不要跳出黑色主控台
     icon=icon,
 )
+if sys.platform == "darwin":
+    # PyInstaller 會把執行檔的 SDK 改成 Python 的（uv 的 Python 是 15.0），macOS 26 因此畫出舊版小紅黃綠按鈕。
+    # 若 bootloader 本身的 SDK ≥ 26 就恢復它並重新簽章。用到 PyInstaller 內部的 osx 模組，升級 PyInstaller 時要重新檢查
+    # （專案已排除 tkinter，才可安全套用）
+    from PyInstaller.utils import osx as osxutils
+
+    _bootloader_sdk = osxutils.get_macos_sdk_version(exe._bootloader_file("run", ""))
+    if _bootloader_sdk >= (26, 0, 0):
+        osxutils.set_macos_sdk_version(exe.name, *_bootloader_sdk)
+        osxutils.sign_binary(exe.name, exe.codesign_identity, exe.entitlements_file)
 coll = COLLECT(exe, a.binaries, a.datas, name="MathTran")
 
 if sys.platform == "darwin":

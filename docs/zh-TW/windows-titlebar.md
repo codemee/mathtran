@@ -38,7 +38,16 @@ Windows 版桌面程式把系統標題列拿掉，改由**頂端工具列兼任�
 |---|---|---|
 | Windows（預設） | 自繪（本文件） | 網頁的 8 個透明把手＋系統的原生邊框 |
 | Windows（`mathtran gui --native-titlebar`） | 系統原生 | 系統處理 |
-| macOS、Linux | 系統原生 | 系統處理 |
+| macOS（預設） | 透明標題列，工具列延伸到最上緣、保留紅黃綠按鈕（見下方） | 系統處理 |
+| macOS（`--native-titlebar`）、Linux | 系統原生 | 系統處理 |
+
+## macOS：透明標題列
+
+macOS 不自繪視窗按鈕，而是保留系統的紅黃綠按鈕，讓標題列透明、網頁內容延伸到視窗最上緣，工具列就是標題列。做法與 [TubeTran](https://github.com/codemee/tubetran/blob/main/docs/zh-TW/macos-titlebar.md) 相同：
+
+- `desktop.py` 在視窗顯示後（主執行緒）設定 `NSWindowStyleMaskFullSizeContentView`、透明標題列、隱藏標題文字，把 pywebview 塗的標題列底色改成透明，並裝一個空的 `NSToolbar`（`toolbarStyle = 3` unified，標題列高 52）。紅黃綠按鈕的位置完全交給 AppKit，不要手動改。
+- 網頁加上 `mac-unified` class：工具列高 52px、左側留 102px 給紅黃綠按鈕；空白處是拖曳區域，雙擊呼叫 `window_mac_zoom`（系統的「縮放」）。進出原生全螢幕時 `mac-fs` class 收掉左側讓位，並隱藏空工具列。
+- 紅黃綠按鈕要是新版大按鈕，執行檔必須以 SDK ≥ 26 建置。PyInstaller 會把 SDK 改成 Python 的版本（uv 的 Python 是 15.0），所以 `packaging/mathtran.spec` 會把它恢復並重新簽章；**從原始碼執行（`uv run mathtran gui`）一定是舊版小按鈕，是預期結果。**
 
 ## 程式碼
 
