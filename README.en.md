@@ -378,9 +378,17 @@ Rules for batch jobs:
 
 ### Running as a background service (Linux)
 
-Start the web UI automatically at boot, then open `http://<this computer's IP>:8790` in a browser.
+Start the web UI automatically at boot; other computers on the same network open `http://<this computer's IP>:8790` in a browser.
 
-1. Create `~/.config/systemd/user/mathtran.service`:
+**Before you start**: install mathtran and Tectonic as in [B. Install with uv](#b-install-with-uv-pypi) and [set the API key](#setting-the-api-key) (the service reads the same settings).
+
+1. Create the folder for the service file:
+
+   ```bash
+   mkdir -p ~/.config/systemd/user
+   ```
+
+2. Create `~/.config/systemd/user/mathtran.service`:
 
    ```ini
    [Unit]
@@ -397,7 +405,7 @@ Start the web UI automatically at boot, then open `http://<this computer's IP>:8
    WantedBy=default.target
    ```
 
-2. Enable and start it:
+3. Enable and start it:
 
    ```bash
    systemctl --user daemon-reload
@@ -405,12 +413,28 @@ Start the web UI automatically at boot, then open `http://<this computer's IP>:8
    loginctl enable-linger $USER   # keep running without a desktop login
    ```
 
+4. Find this computer's IP, then open `http://<IP>:8790` from another computer:
+
+   ```bash
+   hostname -I
+   ```
+
+5. If other computers can't connect, the firewall may be blocking it (only needed when ufw is enabled):
+
+   ```bash
+   sudo ufw allow 8790/tcp
+   ```
+
+**Day-to-day**
+
 | To do this | Command |
 |---|---|
 | Check status | `systemctl --user status mathtran` |
 | Follow the log | `journalctl --user -u mathtran -f` |
-| Restart after upgrading | `systemctl --user restart mathtran` |
-| Disable | `systemctl --user disable --now mathtran` |
+| Upgrade | `uv tool upgrade mathtran`, then `systemctl --user restart mathtran` |
+| After editing the service file (e.g. a new port) | `systemctl --user daemon-reload`, then `systemctl --user restart mathtran` |
+| Pause (and don't start at boot) | `systemctl --user disable --now mathtran` |
+| Remove completely | `systemctl --user disable --now mathtran`<br>`rm ~/.config/systemd/user/mathtran.service`<br>`systemctl --user daemon-reload` |
 
 > ⚠️ The web UI has **no login**. With `--host 0.0.0.0`, anyone on the same network can recognize images with your API key and change settings, so use it only on a trusted network. For your own use only, drop `--host 0.0.0.0` (the default listens on this computer only).
 

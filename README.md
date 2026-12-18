@@ -374,9 +374,17 @@ echo '\begin{pmatrix}a&b\\c&d\end{pmatrix}' | mathtran render - -o matrix.svg
 
 ### 當成背景服務執行（Linux）
 
-讓網頁介面開機就自動啟動，用瀏覽器開 `http://<這台電腦的 IP>:8790` 就能用。
+讓網頁介面開機就自動啟動，同一個網路的電腦用瀏覽器開 `http://<這台電腦的 IP>:8790` 就能用。
 
-1. 建立 `~/.config/systemd/user/mathtran.service`：
+**事前準備**：先照「[B. 用 uv 安裝](#b-用-uv-安裝pypi)」裝好 mathtran 與 Tectonic，並「[設定 API key](#設定-api-key)」（服務會讀同一份設定）。
+
+1. 建立放設定檔的資料夾：
+
+   ```bash
+   mkdir -p ~/.config/systemd/user
+   ```
+
+2. 建立 `~/.config/systemd/user/mathtran.service`：
 
    ```ini
    [Unit]
@@ -393,7 +401,7 @@ echo '\begin{pmatrix}a&b\\c&d\end{pmatrix}' | mathtran render - -o matrix.svg
    WantedBy=default.target
    ```
 
-2. 啟用並啟動：
+3. 啟用並啟動：
 
    ```bash
    systemctl --user daemon-reload
@@ -401,12 +409,28 @@ echo '\begin{pmatrix}a&b\\c&d\end{pmatrix}' | mathtran render - -o matrix.svg
    loginctl enable-linger $USER   # 沒登入桌面也會執行
    ```
 
+4. 查這台電腦的 IP，從其他電腦開 `http://<IP>:8790`：
+
+   ```bash
+   hostname -I
+   ```
+
+5. 其他電腦連不上時，可能是防火牆擋住（有啟用 ufw 才需要）：
+
+   ```bash
+   sudo ufw allow 8790/tcp
+   ```
+
+**日常管理**
+
 | 想做的事 | 指令 |
 |---|---|
 | 看狀態 | `systemctl --user status mathtran` |
 | 看紀錄 | `journalctl --user -u mathtran -f` |
-| 升級後重新啟動 | `systemctl --user restart mathtran` |
-| 停用 | `systemctl --user disable --now mathtran` |
+| 升級 | `uv tool upgrade mathtran`，再 `systemctl --user restart mathtran` |
+| 改了設定檔（例如換連接埠） | `systemctl --user daemon-reload`，再 `systemctl --user restart mathtran` |
+| 暫停（下次開機也不啟動） | `systemctl --user disable --now mathtran` |
+| 完全移除 | `systemctl --user disable --now mathtran`<br>`rm ~/.config/systemd/user/mathtran.service`<br>`systemctl --user daemon-reload` |
 
 > ⚠️ 網頁介面**沒有登入功能**。`--host 0.0.0.0` 會讓同一個網路的人都能用你的 API key 辨識、也能改設定，只在信任的網路使用。只給自己用就拿掉 `--host 0.0.0.0`（預設只開放本機）。
 
