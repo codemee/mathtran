@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Optional
@@ -92,11 +93,16 @@ def _recognize_all(images: list[Path], use_cache: bool, jobs: int) -> list[tuple
     results: dict[int, tuple[str | None, str | None]] = {}
     total = len(images)
     key_missing = tr("api_key_missing")
+    no_key = threading.Event()   # 由工作執行緒自己設旗標：不能等主執行緒取消，否則後面的任務可能已經被撿走執行
 
     def work(i: int):
+        if no_key.is_set():
+            return i, None, key_missing
         try:
             return i, ocr.image_to_latex(images[i].read_bytes(), use_cache=use_cache), None
         except (ocr.OcrError, OSError) as e:
+            if str(e) == key_missing:
+                no_key.set()
             return i, None, str(e)
 
     with ThreadPoolExecutor(min(jobs, total)) as ex:

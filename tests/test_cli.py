@@ -120,7 +120,7 @@ def test_convert_missing_api_key_aborts(tmp_path, fake_ocr):
     d = make_images(tmp_path, a_png="NOKEY", b_png="NOKEY", c_png="NOKEY")
     r = runner.invoke(app, ["convert", str(d), "-o", str(tmp_path / "out"), "-j", "1"])
     assert r.exit_code == 1 and tr("api_key_missing") in r.output
-    assert len(fake_ocr) < 3                                       # 知道沒有 key 就中止，不會把每張都試完（頂多多跑一張正在進行的）
+    assert len(fake_ocr) == 1                                      # 知道沒有 key 就中止，不會把每張都試完（-j 1 時只會試第一張）
 
 
 def test_convert_argument_errors(tmp_path, fake_ocr):
