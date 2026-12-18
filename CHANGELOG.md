@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+Linux 桌面版支援、右鍵功能表、缺少套件時的說明視窗。 / Linux desktop app support, right-click menus, help when packages are missing.
+
 ### 繁體中文
 
 - 修正 Linux 桌面版（`mathtran gui`）無法拖放：從檔案總管拖檔案或資料夾、從網頁拖圖片，現在都能加入清單（WebKitGTK 只交出路徑或網址，改由桌面版讀檔或下載）
