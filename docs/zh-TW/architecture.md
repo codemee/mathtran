@@ -151,6 +151,9 @@ flowchart LR
 | LaTeX 編輯區的語法標色 | 不引入編輯器套件：透明的 `<textarea>` 疊在同尺寸的 `<pre id="hl">` 上，`hlTokens()` 把內容切成指令 / 括號 / 數字 / 文字 / 註解並上色，`hlRender()` 重畫。兩層的字型、邊框、內距、換行、`scrollbar-gutter` 必須完全一致，字才會對齊（`tests/test_highlight.py` 以 node 測標記器與配色對比）；`textarea::selection` 要半透明，否則選取底色會蓋住下層的字；游標旁的括號配對在 `keyup` / `mouseup` / `focus` 時更新 |
 | 桌面版匯出走另存新檔對話框 | pywebview 預設擋下載（`ALLOW_DOWNLOADS`），所以前端偵測 `window.pywebview.api.save_file`，改以 `js_api` 儲存 |
 | **`js_api` 物件不要放公開屬性參照 window** | pywebview 會遞迴走訪 `js_api` 的**所有不以底線開頭的屬性**；若把 `Window` 物件放在公開屬性，會走進 WinForms 原生控制項，造成約每 6 次啟動 1 次的間歇性整個程式卡死。因此一律用 `_window` |
+| 右鍵功能表自己做 | pywebview 在非除錯模式會關掉系統的右鍵選單（WebView2 `AreDefaultContextMenusEnabled`、WebKitGTK 的 `context-menu` 訊號、macOS 清空選單），桌面版連文字框都沒有剪下 / 貼上。所以頁面自己畫選單（`openMenu()`）：清單與預覽區兩種版本都用；文字框只在桌面版接手，瀏覽器版保留原生選單。剪下 / 復原 / 貼上用 `document.execCommand`，才會留在文字框的復原紀錄裡 |
+| 桌面版的「貼上」由 Python 讀剪貼簿 | 網頁讀剪貼簿（`navigator.clipboard.readText`）在 WebView2 會跳權限詢問、macOS 多一個「貼上」泡泡、WebKitGTK 預設不允許，所以改呼叫 `js_api.clipboard_get`：Windows 用 Win32 API、macOS 用 `pbpaste`、Linux GTK 後端用 `Gtk.Clipboard`（GTK 只能在主執行緒操作，`_gtk_main_call` 排進主迴圈並等結果）。寫入仍先用 `navigator.clipboard.writeText`，失敗才改用 `clipboard_set` |
+| Linux 桌面版的拖放 | WebKitGTK 不讓網頁讀到本機路徑：從檔案總管拖進來時 `dataTransfer.files` 是空的、`text/uri-list` 也讀不到。所以 `desktop.py` 直接監聽 GTK 的 `drag-data-received` 訊號記下路徑（10 秒內有效、取一次就清掉），頁面拿不到檔案時呼叫 `js_api.take_dropped_paths` 由 Python 讀檔；從網頁拖進來的圖片只有網址，交給 `js_api.fetch_dropped_image` 下載（只接受 http/https、以檔頭判斷圖片格式） |
 | 視窗圖示 | pywebview 在 Windows 沒有圖示參數，改以 `LoadImageW` + `WM_SETICON` 設定 |
 | 狀態列 | 所有進度、結果、錯誤集中顯示在底部；`setErr("")` 只清除「錯誤」，不會蓋掉「已儲存：路徑」 |
 | OCR 只用雲端 | 本機 pix2tex 會帶入 PyTorch（打包 1–2 GB），故捨棄 |

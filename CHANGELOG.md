@@ -12,6 +12,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 - Linux 桌面版缺少 GTK 的 Python 套件（PyGObject）或 WebKitGTK 時，`mathtran gui` 會跳出訊息視窗，列出參考的安裝指令（可一鍵複製），不再只丟出一大段錯誤；新增 `mathtran[gtk]` 選用套件（從原始碼執行：`uv sync --extra gtk`）
 - 找不到 Tectonic 時，開啟程式會跳出說明視窗，附上該系統的安裝指令與「複製指令」按鈕；點狀態列的「⚠ 找不到 tectonic」可再次開啟
 - README 新增「Linux 桌面版」安裝說明
+- **右鍵功能表**：清單裡的圖片（辨識、重新辨識、複製 LaTeX、匯出、勾選、移除，以及對勾選項目的操作）、清單空白處（加入檔案 / 資料夾、全選、移除勾選、清空）、預覽區（複製 LaTeX、即時 / 精準、匯出）；支援選單鍵與 Shift+F10
+- 修正桌面版的文字框（LaTeX、API key、模型）按右鍵沒有反應：補上復原、重做、剪下、複製、貼上、全選（貼上由程式讀取系統剪貼簿）
 
 ### English
 
@@ -20,6 +22,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 - On Linux, when GTK's Python package (PyGObject) or WebKitGTK is missing, `mathtran gui` shows a message window with the install commands (one-click copy) instead of a long traceback; new optional `mathtran[gtk]` extra (from source: `uv sync --extra gtk`)
 - When Tectonic is missing, a help window opens at startup with the install command for your system and a "Copy command" button; click "⚠ tectonic not found" in the status bar to reopen it
 - README: new "Linux desktop app" install section
+- **Right-click menus**: images in the list (recognize, recognize again, copy LaTeX, export, check, remove, plus actions on checked items), empty space in the list (add files / folder, check all, remove checked, clear), the preview area (copy LaTeX, live / precise, export); the Menu key and Shift+F10 work too
+- Fix right-click doing nothing in the desktop app's text boxes (LaTeX, API key, model): Undo, Redo, Cut, Copy, Paste and Select all are now available (Paste reads the system clipboard in the app)
 
 ## [0.2.0] - 2026-12-18
 

@@ -272,6 +272,122 @@ def read_dropped(paths: list[Path]) -> list[dict]:
     return out
 
 
+# ---- 系統剪貼簿（Api.clipboard_get / clipboard_set） ----
+def _run_text(cmd: list[str], text: str | None = None) -> str | None:
+    """執行剪貼簿工具：text 為 None 時讀取並回傳輸出，否則把 text 寫進去。失敗回傳 None。"""
+    import os
+    import subprocess
+
+    env = {**os.environ, "LANG": os.environ.get("LANG") or "en_US.UTF-8"}   # pbcopy / pbpaste 沒有 LANG 會亂碼
+    r = subprocess.run(cmd, input=text, capture_output=True, text=True, encoding="utf-8", timeout=5, env=env, check=False)
+    return r.stdout if r.returncode == 0 else None
+
+
+def _paste_command() -> list[str] | None:
+    import os
+    import shutil
+
+    if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-paste"):
+        return ["wl-paste", "--no-newline"]
+    if os.environ.get("DISPLAY"):
+        if shutil.which("xclip"):
+            return ["xclip", "-selection", "clipboard", "-o"]
+        if shutil.which("xsel"):
+            return ["xsel", "--clipboard", "--output"]
+    return None
+
+
+def _gtk_main_call(fn, timeout: float = 5.0):
+    """GTK 只能在主執行緒操作；pywebview 的 js_api 在背景執行緒被呼叫，所以排進主迴圈並等結果。"""
+    from gi.repository import GLib
+
+    box: dict = {}
+    done = threading.Event()
+
+    def run() -> bool:
+        try:
+            box["value"] = fn()
+        except Exception as e:  # noqa: BLE001 - 交給呼叫端處理
+            box["error"] = e
+        done.set()
+        return False
+
+    GLib.idle_add(run)
+    if not done.wait(timeout):
+        raise TimeoutError("GTK main loop did not respond")
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
+def _gtk_clipboard_get() -> str | None:
+    from gi.repository import Gdk, Gtk
+
+    return Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()
+
+
+def _gtk_clipboard_set(text: str) -> bool:
+    from gi.repository import Gdk, Gtk
+
+    clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+    clip.set_text(text, -1)
+    clip.store()   # 程式結束後剪貼簿內容仍保留
+    return True
+
+
+CF_UNICODETEXT = 13
+
+
+def _win_clipboard_api():
+    import ctypes
+    from ctypes import wintypes
+
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.GetClipboardData.restype = wintypes.HANDLE
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    user32.SetClipboardData.restype = wintypes.HANDLE
+    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalLock.restype = wintypes.LPVOID
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    return ctypes, user32, kernel32
+
+
+def _win_clipboard_get() -> str | None:
+    ctypes, user32, kernel32 = _win_clipboard_api()
+    if not user32.OpenClipboard(None):
+        return None
+    try:
+        handle = user32.GetClipboardData(CF_UNICODETEXT)
+        if not handle:
+            return None
+        ptr = kernel32.GlobalLock(handle)
+        try:
+            return ctypes.wstring_at(ptr)
+        finally:
+            kernel32.GlobalUnlock(handle)
+    finally:
+        user32.CloseClipboard()
+
+
+def _win_clipboard_set(text: str) -> bool:
+    ctypes, user32, kernel32 = _win_clipboard_api()
+    data = (text + "\0").encode("utf-16-le")
+    if not user32.OpenClipboard(None):
+        return False
+    try:
+        user32.EmptyClipboard()
+        handle = kernel32.GlobalAlloc(0x0002, len(data))   # GMEM_MOVEABLE；成功交給剪貼簿後由系統釋放
+        ptr = kernel32.GlobalLock(handle)
+        ctypes.memmove(ptr, data, len(data))
+        kernel32.GlobalUnlock(handle)
+        return bool(user32.SetClipboardData(CF_UNICODETEXT, handle))
+    finally:
+        user32.CloseClipboard()
+
+
 def _sniff_image(data: bytes) -> str | None:
     """從檔頭判斷圖片類型（有些網站的 Content-Type 不可靠）。"""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -571,16 +687,11 @@ class Api:
     # WebKitGTK 不讓網頁讀到本機路徑（getData("text/uri-list") 是空的、files 也是空的），
     # 只有 GTK 的 drag-data-received 訊號拿得到，所以在這裡直接監聽，記下最近一次拖放的內容。
     def _hook_gtk_drop(self) -> None:
-        if not sys.platform.startswith("linux") or self._window is None:
+        view = self._gtk_view()
+        if view is None:   # 不是 Linux 的 GTK 後端（例如 Qt）就沒有這個訊號
             return
-        try:
-            from gi.repository import GLib
-            from webview.platforms.gtk import BrowserView
-        except Exception:  # noqa: BLE001 - 不是 GTK 後端（例如 Qt）就沒有這個訊號
-            return
-        view = BrowserView.instances.get(self._window.uid)
-        if view is None:
-            return
+        from gi.repository import GLib
+
         GLib.idle_add(lambda: view.webview.connect("drag-data-received", self._on_gtk_drag_data) and False)
 
     def _on_gtk_drag_data(self, widget, context, x, y, data, info, ts) -> bool:
@@ -595,6 +706,48 @@ class Api:
         if time.monotonic() - stamp > 10:
             return []
         return read_dropped(paths_from_uri_list(text))
+
+    # ---- 剪貼簿：桌面版的右鍵「貼上」用 ----
+    # 網頁直接讀剪貼簿（navigator.clipboard.readText）在 WebView2 會跳權限詢問、在 macOS 會多一個「貼上」泡泡、
+    # WebKitGTK 預設不允許，所以改由 Python 讀寫系統剪貼簿。
+    def clipboard_get(self) -> str | None:
+        try:
+            if sys.platform == "win32":
+                return _win_clipboard_get()
+            if sys.platform == "darwin":
+                return _run_text(["pbpaste"])
+            view = self._gtk_view()
+            if view is not None:
+                return _gtk_main_call(_gtk_clipboard_get)
+            cmd = _paste_command()
+            return _run_text(cmd) if cmd else None
+        except Exception as e:  # noqa: BLE001 - 讀不到就讓頁面顯示「請改用 Ctrl+V」
+            print(f"cannot read the clipboard: {e}", file=sys.stderr)
+            return None
+
+    def clipboard_set(self, text: str) -> bool:
+        """頁面的 navigator.clipboard.writeText 失敗時才會用到。"""
+        try:
+            if sys.platform == "win32":
+                return _win_clipboard_set(text)
+            if sys.platform == "darwin":
+                return _run_text(["pbcopy"], text) is not None
+            if self._gtk_view() is not None:
+                return bool(_gtk_main_call(lambda: _gtk_clipboard_set(text)))
+            cmd = _clipboard_command()
+            return bool(cmd) and _run_text(cmd, text) is not None
+        except Exception as e:  # noqa: BLE001
+            print(f"cannot write the clipboard: {e}", file=sys.stderr)
+            return False
+
+    def _gtk_view(self):
+        if not sys.platform.startswith("linux") or self._window is None:
+            return None
+        try:
+            from webview.platforms.gtk import BrowserView
+        except Exception:  # noqa: BLE001 - 不是 GTK 後端
+            return None
+        return BrowserView.instances.get(self._window.uid)
 
     def fetch_dropped_image(self, url: str) -> dict:
         """從網頁拖進來的圖片網址 → 下載圖片。失敗時回傳 {error}，由頁面顯示。"""

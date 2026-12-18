@@ -281,6 +281,21 @@ Use the slider above the list to change thumbnail size. Keyboard: arrow keys mov
 
   A failure on one image does not stop the batch (its `.tex` is still written); the reasons go into `errors.txt`. Your format choice, PNG resolution and background are remembered. The PNG options sit below the export formats and are enabled only while PNG is ticked; a 600 DPI file has twice the pixel dimensions of a 300 DPI one.
 
+#### Right-click menus
+
+Right-click (or press the Menu key / Shift+F10) in these places for common actions:
+
+| Where | Menu items |
+|---|---|
+| An image in the list | Recognize, Recognize again (ignore cache), Copy LaTeX, Export (the formats ticked now), Checked, Remove from list; when some images are checked, also "Recognize / Export / Remove checked" |
+| Empty space in the list | Add files, Add folder, Check all / Uncheck all, Remove checked, Clear list |
+| Preview area | Copy LaTeX, Live preview / Precise preview, Export |
+| Text boxes (LaTeX, API key, …; **desktop app only**) | Undo, Redo, Cut, Copy, Paste, Select all |
+
+- Right-clicking an image selects it first; the menu acts on that image
+- In the browser version, text boxes keep the browser's own menu (with spell check and so on)
+- The visual editor's right-click menu comes from MathLive (insert, matrix, color, …)
+
 #### Recognition cache
 
 | Item | Notes |

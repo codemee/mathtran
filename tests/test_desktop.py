@@ -242,3 +242,75 @@ def test_show_setup_dialog_fallbacks(monkeypatch):
 
     monkeypatch.setattr(desktop, "_tk_setup_dialog", boom)          # 都不行：只印在終端機
     assert desktop.show_setup_dialog("webkit_missing", [desktop.APT_WEBKIT]) is False
+
+
+# ---- 剪貼簿（桌面版右鍵「貼上」） ----
+def test_clipboard_macos_uses_pbpaste_and_pbcopy(monkeypatch):
+    calls = []
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    monkeypatch.setattr(desktop, "_run_text", lambda cmd, text=None: calls.append((cmd, text)) or "公式")
+    api = desktop.Api()
+    assert api.clipboard_get() == "公式"
+    assert api.clipboard_set("x^2") is True
+    assert calls == [(["pbpaste"], None), (["pbcopy"], "x^2")]
+
+
+def test_clipboard_linux_without_gtk_uses_tools(monkeypatch):
+    calls = []
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    monkeypatch.setattr(desktop.Api, "_gtk_view", lambda self: None)
+    monkeypatch.setattr(desktop, "_paste_command", lambda: ["wl-paste", "--no-newline"])
+    monkeypatch.setattr(desktop, "_clipboard_command", lambda: ["wl-copy"])
+    monkeypatch.setattr(desktop, "_run_text", lambda cmd, text=None: calls.append((cmd, text)) or "a")
+    api = desktop.Api()
+    assert api.clipboard_get() == "a" and api.clipboard_set("b") is True
+    assert calls == [(["wl-paste", "--no-newline"], None), (["wl-copy"], "b")]
+
+
+def test_clipboard_linux_gtk_runs_on_main_loop(monkeypatch):
+    ran = []
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    monkeypatch.setattr(desktop.Api, "_gtk_view", lambda self: object())
+    monkeypatch.setattr(desktop, "_gtk_main_call", lambda fn: ran.append(fn) or "from gtk")
+    assert desktop.Api().clipboard_get() == "from gtk"
+    assert ran == [desktop._gtk_clipboard_get]
+
+
+def test_clipboard_failures_return_none_or_false(monkeypatch):
+    def boom(*a, **kw):
+        raise OSError("no clipboard")
+
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    monkeypatch.setattr(desktop, "_run_text", boom)
+    api = desktop.Api()
+    assert api.clipboard_get() is None and api.clipboard_set("x") is False
+
+    monkeypatch.setattr(desktop.sys, "platform", "linux")       # 沒有 GTK、也沒有任何剪貼簿工具
+    monkeypatch.setattr(desktop.Api, "_gtk_view", lambda self: None)
+    monkeypatch.setattr(desktop, "_paste_command", lambda: None)
+    monkeypatch.setattr(desktop, "_clipboard_command", lambda: None)
+    assert api.clipboard_get() is None and api.clipboard_set("x") is False
+
+
+def test_run_text_reads_and_writes(tmp_path):
+    import sys as _sys
+
+    assert desktop._run_text([_sys.executable, "-c", "print('公式', end='')"]) == "公式"
+    out = tmp_path / "o.txt"
+    code = f"import sys; open(r'{out}', 'w', encoding='utf-8').write(sys.stdin.read())"
+    assert desktop._run_text([_sys.executable, "-c", code], "x^2 + 中文") is not None
+    assert out.read_text(encoding="utf-8") == "x^2 + 中文"
+    assert desktop._run_text([_sys.executable, "-c", "import sys; sys.exit(3)"]) is None
+
+
+def test_gtk_main_call_runs_in_glib_loop():
+    GLib = pytest.importorskip("gi.repository.GLib")
+    loop = GLib.MainLoop()
+    t = threading.Thread(target=loop.run, daemon=True)
+    t.start()
+    try:
+        assert desktop._gtk_main_call(lambda: threading.current_thread() is t) is True   # 在主迴圈的執行緒裡跑
+        with pytest.raises(ValueError):
+            desktop._gtk_main_call(lambda: (_ for _ in ()).throw(ValueError("x")))
+    finally:
+        loop.quit()

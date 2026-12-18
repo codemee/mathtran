@@ -57,6 +57,17 @@
   .panel { position:absolute; top:calc(100% + 6px); right:0; z-index:80; min-width:230px; padding:6px; display:flex; flex-direction:column; gap:2px;
            background:var(--card); border-radius:12px; box-shadow:0 12px 36px rgba(0,0,0,.22), 0 0 0 1px var(--line) }
   .panel[hidden] { display:none }
+  /* 右鍵功能表（外觀與「…」面板一致；用 id 選擇器蓋過全域的 button 樣式） */
+  #ctxMenu { position:fixed; z-index:300; min-width:210px; max-width:min(360px, calc(100vw - 8px)); padding:6px; display:flex; flex-direction:column; gap:1px;
+             background:var(--card); color:var(--fg); border-radius:10px; box-shadow:0 12px 36px rgba(0,0,0,.22), 0 0 0 1px var(--line); font-size:13px; user-select:none }
+  #ctxMenu button { display:flex; align-items:center; gap:6px; height:30px; padding:0 12px 0 4px; border:0; border-radius:6px;
+                    background:transparent; color:inherit; font:inherit; text-align:left; white-space:nowrap; cursor:default }
+  #ctxMenu button:not(:disabled):hover, #ctxMenu button:focus-visible { background:color-mix(in srgb, var(--accent) 14%, transparent); outline:none }
+  #ctxMenu button:disabled { color:var(--muted); opacity:.6; cursor:default }
+  #ctxMenu .ck { flex:none; width:18px; text-align:center; color:var(--accent) }
+  #ctxMenu .lb { flex:1; overflow:hidden; text-overflow:ellipsis }
+  #ctxMenu .kb { flex:none; margin-left:28px; color:var(--muted); font-size:12px }
+  #ctxMenu .sep { height:1px; margin:4px 8px; background:var(--line) }
   .panel .tb { width:auto; height:36px; display:flex; justify-content:flex-start; align-items:center; gap:10px; padding:0 12px; border-radius:8px; font-size:13px; white-space:nowrap; text-align:left }
   .panel .tb svg, .panel .tb .tbtxt { flex:none; width:20px; height:20px; text-align:center; line-height:20px }
   .panel .tb .dot { position:static; margin-left:auto; flex:none }
@@ -412,6 +423,13 @@ const I18N = {
     dd_tec_text: "匯出 SVG / PNG / PDF 與「精準」預覽需要 Tectonic 編譯 LaTeX（辨識、即時預覽、匯出 .tex 不受影響）。請在終端機執行下列指令安裝，裝好後重新啟動 MathTran：",
     dd_tec_hint: "其他安裝方式見 <a href=\"https://tectonic-typesetting.github.io/\" target=\"_blank\" rel=\"noopener\">Tectonic 官網</a>。之後可按右下角的「⚠ 找不到 tectonic」再次開啟這個說明。",
     dd_copy: "複製指令", dd_copied: "已複製",
+    cm_undo: "復原", cm_redo: "重做", cm_cut: "剪下", cm_copy: "複製", cm_paste: "貼上", cm_select_all: "全選",
+    cm_paste_fail: "無法讀取剪貼簿，請改用 {key} 貼上",
+    cm_ocr: "辨識", cm_reocr: "重新辨識（忽略快取）", cm_copy_latex: "複製 LaTeX", cm_export: "匯出（{fmts}）",
+    cm_check: "勾選", cm_remove: "從清單移除",
+    cm_ocr_chk: "辨識勾選的 ({n})", cm_exp_chk: "匯出勾選的 ({n})", cm_rm_chk: "移除勾選的 ({n})",
+    cm_add_files: "加入檔案…", cm_add_folder: "加入資料夾…", cm_check_all: "全選", cm_uncheck_all: "取消全選", cm_clear: "清空清單",
+    cm_pv_live: "即時預覽", cm_pv_acc: "精準預覽",
     m_removed: "已從清單移除 {n} 張（辨識結果仍保留在快取，重新加入會直接帶出）",
     m_ocr_empty: "沒有可辨識的圖片（{scope}為空）",
     m_ocr_all_done: "{scope} {n} 張都已有辨識結果，不需重複辨識（要重新辨識請勾選「忽略快取」）",
@@ -504,6 +522,13 @@ const I18N = {
     dd_tec_text: "Exporting SVG / PNG / PDF and the “precise” preview need Tectonic to compile LaTeX (recognition, live preview and .tex export still work). Run this command in a terminal to install it, then restart MathTran:",
     dd_tec_hint: "For other ways to install it, see the <a href=\"https://tectonic-typesetting.github.io/\" target=\"_blank\" rel=\"noopener\">Tectonic website</a>. You can reopen this help later with “⚠ tectonic not found” at the bottom right.",
     dd_copy: "Copy command", dd_copied: "Copied",
+    cm_undo: "Undo", cm_redo: "Redo", cm_cut: "Cut", cm_copy: "Copy", cm_paste: "Paste", cm_select_all: "Select all",
+    cm_paste_fail: "Couldn't read the clipboard; paste with {key} instead",
+    cm_ocr: "Recognize", cm_reocr: "Recognize again (ignore cache)", cm_copy_latex: "Copy LaTeX", cm_export: "Export ({fmts})",
+    cm_check: "Checked", cm_remove: "Remove from list",
+    cm_ocr_chk: "Recognize checked ({n})", cm_exp_chk: "Export checked ({n})", cm_rm_chk: "Remove checked ({n})",
+    cm_add_files: "Add files…", cm_add_folder: "Add folder…", cm_check_all: "Check all", cm_uncheck_all: "Uncheck all", cm_clear: "Clear list",
+    cm_pv_live: "Live preview", cm_pv_acc: "Precise preview",
     m_removed: "Removed {n} images from the list (results stay in the cache and come back when you add them again)",
     m_removed_one: "Removed 1 image from the list (its result stays in the cache and comes back when you add it again)",
     m_ocr_empty: "Nothing to recognize (“{scope}” has no images)",
@@ -1215,11 +1240,10 @@ async function check(r) {
   try { msg = (await r.json()).detail || msg; } catch {}
   throw new Error(msg);
 }
-async function runOcr(list, scopeKey) {
+async function runOcr(list, scopeKey, { force = $("force").checked } = {}) {   // 右鍵「重新辨識」會指定 force
   const scope = t(scopeKey);
   if (!list.length) { errKey("m_ocr_empty", { scope }); return; }
   flushPersist();
-  const force = $("force").checked;
   const cand = list.filter(it => it.kind !== "docx");   // Word 方程式已經轉換好了，不需要（也不能）辨識
   const todo = force ? cand : cand.filter(it => !hasResult(it));
   const skipped = list.length - todo.length;
@@ -1289,11 +1313,11 @@ $("pvAcc").onclick = async () => {
     status("m_acc_done", null, "ok");
   } catch (e) { setErr(e.message); } finally { updateCounts(); }
 };
-$("pvCopy").onclick = async () => {
-  const it = cur(); if (!it || !hasResult(it)) return;
-  try { await navigator.clipboard.writeText(it.latex); status("m_copied", null, "ok"); }
-  catch (e) { errKey("m_copy_fail", { err: e.message }); }
-};
+async function copyLatex(it) {
+  if (!it || !hasResult(it)) return;
+  if (await clipWrite(it.latex)) status("m_copied", null, "ok");
+}
+$("pvCopy").onclick = () => copyLatex(cur());
 
 // ====================== 匯出 ======================
 const isDesktop = () => !!(window.pywebview && window.pywebview.api && window.pywebview.api.save_file);
@@ -1483,6 +1507,161 @@ async function health() {
     $("moreDot").hidden = !!h.api_key;   // 面板收起來時，「…」按鈕上也要看得到提醒
   } catch (e) { /* 伺服器暫時沒回應就維持原狀 */ }
 }
+
+// ====================== 右鍵功能表 ======================
+// 桌面版（pywebview）把系統的右鍵選單整個關掉了，連文字框都沒有；清單、預覽則兩種版本都用自己的選單。
+// 項目：{ label, action, disabled, check（勾選狀態，undefined 表示不是勾選項）, key（快捷鍵提示） }，"-" 是分隔線。
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = IS_MAC ? "⌘" : "Ctrl+";
+let ctxMenu = null, ctxReturn = null;
+function closeMenu(restore) {
+  if (!ctxMenu) return;
+  ctxMenu.remove(); ctxMenu = null;
+  if (restore && ctxReturn && document.contains(ctxReturn)) ctxReturn.focus({ preventScroll: true });
+  ctxReturn = null;
+}
+function openMenu(x, y, items, { focus = true } = {}) {
+  closeMenu(false);
+  const m = document.createElement("div"); m.id = "ctxMenu"; m.setAttribute("role", "menu");
+  for (const it of items) {
+    if (it === "-") { const sep = document.createElement("div"); sep.className = "sep"; sep.setAttribute("role", "separator"); m.append(sep); continue; }
+    const b = document.createElement("button"); b.type = "button"; b.disabled = !!it.disabled;
+    b.setAttribute("role", it.check === undefined ? "menuitem" : "menuitemcheckbox");
+    if (it.check !== undefined) b.setAttribute("aria-checked", String(!!it.check));
+    for (const [cls, text] of [["ck", it.check ? "✓" : ""], ["lb", it.label], ["kb", it.key || ""]]) {
+      const sp = document.createElement("span"); sp.className = cls; sp.textContent = text; b.append(sp);
+    }
+    b.onclick = () => { closeMenu(true); it.action(); };
+    m.append(b);
+  }
+  m.addEventListener("mousedown", e => e.preventDefault());   // 不搶走文字框的焦點與選取範圍
+  m.addEventListener("contextmenu", e => e.preventDefault());
+  m.addEventListener("keydown", e => {
+    const btns = [...m.querySelectorAll("button:not(:disabled)")], i = btns.indexOf(document.activeElement);
+    const go = j => { e.preventDefault(); btns[(j + btns.length) % btns.length]?.focus(); };
+    if (e.key === "ArrowDown") go(i + 1);
+    else if (e.key === "ArrowUp") go(i < 0 ? -1 : i - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(-1);
+    else if (e.key === "Tab") { e.preventDefault(); closeMenu(true); }
+  });
+  ctxReturn = document.activeElement;
+  document.body.append(m); ctxMenu = m;
+  const r = m.getBoundingClientRect();   // 靠近視窗邊緣時往內移，整個選單都看得到
+  m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + "px";
+  m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + "px";
+  if (focus) m.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
+}
+document.addEventListener("mousedown", e => { if (ctxMenu && !ctxMenu.contains(e.target)) closeMenu(false); }, true);
+document.addEventListener("keydown", e => { if (ctxMenu && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(true); } }, true);
+for (const ev of ["blur", "resize"]) window.addEventListener(ev, () => closeMenu(false));
+document.addEventListener("scroll", e => { if (ctxMenu && !ctxMenu.contains(e.target)) closeMenu(false); }, true);
+// 鍵盤（選單鍵、Shift+F10）觸發的 contextmenu 沒有滑鼠座標：改放在元素旁邊
+const menuPos = (e, el) => {
+  if (e.clientX || e.clientY) return [e.clientX, e.clientY];
+  const r = el.getBoundingClientRect(); return [r.left + 16, r.top + Math.min(r.height, 24)];
+};
+
+// ---- 剪貼簿：寫入用 navigator.clipboard，桌面版失敗時改用 Python；讀取（貼上）在桌面版一律用 Python ----
+async function clipWrite(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+    const api = window.pywebview && window.pywebview.api;
+    if (api && api.clipboard_set && await api.clipboard_set(text)) return true;
+    errKey("m_copy_fail", { err: e.message }); return false;
+  }
+}
+async function clipRead() {
+  const api = window.pywebview && window.pywebview.api;
+  try {
+    const s = api && api.clipboard_get ? await api.clipboard_get() : await navigator.clipboard.readText();
+    if (typeof s === "string") return s;
+  } catch (e) { /* 改顯示下面的提示 */ }
+  errKey("cm_paste_fail", { key: MOD + "V" }); return null;
+}
+
+// ---- ① 文字框（只在桌面版；瀏覽器版保留瀏覽器自己的選單，含拼字檢查等功能） ----
+const TEXT_INPUT = 'textarea, input:not([type]), input[type="text"], input[type="password"], input[type="search"], input[type="url"], input[type="number"]';
+document.addEventListener("contextmenu", e => {
+  const el = e.target.closest && e.target.closest(TEXT_INPUT);
+  if (!el || !isDesktop()) return;
+  e.preventDefault();
+  if (!el.disabled) textMenu(el, ...menuPos(e, el));
+});
+function textMenu(el, x, y) {
+  el.focus({ preventScroll: true });
+  const sel = el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
+  const ro = el.readOnly, secret = el.type === "password";   // 密碼欄不能剪下、複製（與瀏覽器相同）
+  const exec = cmd => () => { el.focus({ preventScroll: true }); document.execCommand(cmd); };   // execCommand 會留在復原紀錄裡
+  openMenu(x, y, [
+    { label: t("cm_undo"), key: MOD + "Z", disabled: ro, action: exec("undo") },
+    { label: t("cm_redo"), key: IS_MAC ? "⇧⌘Z" : "Ctrl+Y", disabled: ro, action: exec("redo") },
+    "-",
+    { label: t("cm_cut"), key: MOD + "X", disabled: ro || secret || !sel, action: async () => { if (await clipWrite(sel)) exec("delete")(); } },
+    { label: t("cm_copy"), key: MOD + "C", disabled: secret || !sel, action: () => clipWrite(sel) },
+    { label: t("cm_paste"), key: MOD + "V", disabled: ro, action: async () => {
+        const s = await clipRead();
+        if (s) { el.focus({ preventScroll: true }); document.execCommand("insertText", false, s); }
+      } },
+    "-",
+    { label: t("cm_select_all"), key: MOD + "A", action: () => { el.focus({ preventScroll: true }); el.select(); } },
+  ], { focus: false });   // 焦點留在文字框，選取範圍才不會消失
+}
+
+// ---- ② 清單：卡片（操作這一張；有勾選時再加上「勾選的」）與空白處 ----
+const exportLabel = () => t("cm_export", { fmts: selectedFormats().map(f => FMT_LABEL[f]).join(t("sep2")) });
+function itemMenu(it, x, y) {
+  const busy = S.busy, docx = it.kind === "docx", has = hasResult(it), m = checked().length;
+  const items = [
+    { label: t("cm_ocr"), disabled: busy || docx || has, action: () => runOcr([it], "scope_sel") },
+    { label: t("cm_reocr"), disabled: busy || docx || !has, action: () => runOcr([it], "scope_sel", { force: true }) },
+    "-",
+    { label: t("cm_copy_latex"), disabled: !has, action: () => copyLatex(it) },
+    { label: exportLabel(), disabled: busy || !has, action: () => runExport([it], "scope_sel") },
+    "-",
+    { label: t("cm_check"), check: !!it.checked, action: () => { it.checked = !it.checked; renderList(); } },
+    { label: t("cm_remove"), disabled: busy, action: () => removeItems([it]) },
+  ];
+  if (m) items.push("-",
+    { label: t("cm_ocr_chk", { n: m }), disabled: busy, action: () => runOcr(checked(), "scope_chk") },
+    { label: t("cm_exp_chk", { n: m }), disabled: busy, action: () => runExport(checked(), "scope_chk") },
+    { label: t("cm_rm_chk", { n: m }), disabled: busy, action: () => removeItems(checked()) });
+  openMenu(x, y, items);
+}
+function listMenu(x, y) {
+  const n = S.items.length, m = checked().length, all = n > 0 && m === n;
+  openMenu(x, y, [
+    { label: t("cm_add_files"), action: () => $("fileIn").click() },
+    { label: t("cm_add_folder"), action: () => $("folderIn").click() },
+    "-",
+    { label: t(all ? "cm_uncheck_all" : "cm_check_all"), disabled: n === 0, action: () => { S.items.forEach(i => i.checked = !all); renderList(); } },
+    { label: t("cm_rm_chk", { n: m }), disabled: S.busy || m === 0, action: () => removeItems(checked()) },
+    { label: t("cm_clear"), disabled: S.busy || n === 0, action: () => removeItems([...S.items]) },
+  ]);
+}
+$("list").addEventListener("contextmenu", e => {
+  e.preventDefault();
+  let row = e.target.closest(".item");
+  if (!row && !e.clientX && !e.clientY) row = $("list").querySelector(".item.sel");   // 鍵盤開啟：用目前選取的那張
+  if (!row) { listMenu(...menuPos(e, $("list"))); return; }
+  const id = +row.dataset.id;
+  if (S.sel !== id) select(id);   // 和檔案總管一樣：右鍵點到哪張就先選取哪張
+  const it = S.items.find(i => i.id === id);
+  if (it) itemMenu(it, ...menuPos(e, $("list").querySelector(".item.sel") || row));
+});
+
+// ---- ③ 預覽區 ----
+$("pvBox").addEventListener("contextmenu", e => {
+  e.preventDefault();
+  const it = cur(), has = !!it && hasResult(it);
+  openMenu(...menuPos(e, $("pvBox")), [
+    { label: t("cm_copy_latex"), disabled: !has, action: () => copyLatex(it) },
+    "-",
+    { label: t("cm_pv_live"), check: S.pv === "live", disabled: !has, action: () => $("pvLive").click() },
+    { label: t("cm_pv_acc"), check: S.pv === "acc", disabled: !has, action: () => $("pvAcc").click() },
+    "-",
+    { label: exportLabel(), disabled: S.busy || !has, action: () => runExport([it], "scope_sel") },
+  ]);
+});
 
 // ====================== 啟動 ======================
 (async function init() {
