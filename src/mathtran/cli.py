@@ -324,16 +324,22 @@ def config_cmd(
 
 
 @app.command("serve")
-def serve_cmd(port: int = 8765, open_browser: bool = typer.Option(True, "--open/--no-open")):
+def serve_cmd(
+    port: int = 8765,
+    host: str = typer.Option("127.0.0.1", help="監聽位址；0.0.0.0 = 區域網路也能連"),
+    open_browser: bool = typer.Option(True, "--open/--no-open"),
+):
     """啟動 Web 介面。"""
     import threading
     import webbrowser
 
     import uvicorn
 
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        typer.echo(tr("serve_lan_warning", host=host, port=port), err=True)
     if open_browser:
         threading.Timer(1.0, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
-    uvicorn.run("mathtran.server:app", host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run("mathtran.server:app", host=host, port=port, log_level="warning")
 
 
 @app.command("gui")

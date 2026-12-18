@@ -189,3 +189,20 @@ def test_gui_without_gtk_shows_dialog_and_install_steps(monkeypatch):
     assert r.exit_code == 1 and not called          # 不開視窗，也沒有 traceback
     assert shown == ["gtk_missing"]                 # 有跳訊息視窗
     assert "uv sync --extra gtk" in r.output and "mathtran serve" in r.output
+
+
+def test_serve_host_option_and_lan_warning(monkeypatch):
+    import uvicorn
+
+    calls = []
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: calls.append(k))
+
+    r = runner.invoke(app, ["serve", "--no-open", "--port", "8790"])
+    assert r.exit_code == 0, r.output
+    assert calls[-1]["host"] == "127.0.0.1" and calls[-1]["port"] == 8790
+    assert "0.0.0.0" not in r.output
+
+    r = runner.invoke(app, ["serve", "--no-open", "--host", "0.0.0.0", "--port", "8790"])
+    assert r.exit_code == 0, r.output
+    assert calls[-1]["host"] == "0.0.0.0"
+    assert tr("serve_lan_warning", host="0.0.0.0", port=8790) in r.output

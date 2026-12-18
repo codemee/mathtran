@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import APP_NAME, APP_TITLE, __version__
-from .core import batch, cache, config, docx_math, i18n, ocr, render
+from .core import batch, cache, config, docx_math, i18n, ocr, render, webimage
 from .core.i18n import tr
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -122,6 +122,19 @@ def set_config(body: ConfigIn):
     if body.api_key is not None and body.api_key.strip():
         config.save_api_key(body.api_key.strip())
     return {"ok": True}
+
+
+class FetchIn(BaseModel):
+    url: str
+
+
+@app.post("/api/fetch-image")
+def fetch_image(body: FetchIn):
+    """下載從網頁拖進來的圖片（有些瀏覽器拖曳時只給網址）。回傳 {name, type, b64}。"""
+    try:
+        return webimage.fetch_image(body.url)
+    except Exception as e:   # 網址錯誤、連不上、不是圖片
+        raise HTTPException(400, str(e) or type(e).__name__)
 
 
 @app.post("/api/ocr")

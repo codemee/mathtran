@@ -17,6 +17,7 @@ import webview
 
 from . import APP_TITLE, winctl
 from .core import i18n
+from .core.webimage import fetch_image  # noqa: F401 - 頁面經 Api.fetch_dropped_image 呼叫
 from .server import app
 
 MIN_WINDOW_SIZE = (640, 480)   # 邊緣縮放的最小尺寸（CSS 像素）；pywebview 的 min_size 也用它
@@ -216,13 +217,10 @@ def extract_zip(data: bytes, folder: Path) -> list[str]:
 
 # ---- 拖放（Linux 的 WebKitGTK 只把拖進來的東西當成路徑或網址，不交出檔案內容，要由這裡讀取） ----
 DROP_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".docx"}   # 與頁面的 ALLOWED_EXT、DOCX_EXT 一致
-IMAGE_MIME = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
 EXT_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
             ".gif": "image/gif",
             ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 MAX_DROP_BYTES = 200 * 1024 * 1024    # 一次拖放最多讀這麼多，避免誤拖整個家目錄把記憶體吃光
-MAX_FETCH_BYTES = 30 * 1024 * 1024    # 從網頁拖進來的單張圖片上限
-FETCH_TIMEOUT = 20
 
 
 def paths_from_uri_list(text: str) -> list[Path]:
@@ -386,39 +384,6 @@ def _win_clipboard_set(text: str) -> bool:
         return bool(user32.SetClipboardData(CF_UNICODETEXT, handle))
     finally:
         user32.CloseClipboard()
-
-
-def _sniff_image(data: bytes) -> str | None:
-    """從檔頭判斷圖片類型（有些網站的 Content-Type 不可靠）。"""
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
-    if data[:6] in (b"GIF87a", b"GIF89a"):
-        return "image/gif"
-    return None
-
-
-def fetch_image(url: str) -> dict:
-    """下載從網頁拖進來的圖片，回傳 {name, type, b64}；不是支援的圖片就丟出 ValueError。"""
-    from urllib.parse import unquote, urlparse
-    from urllib.request import Request, urlopen
-
-    u = urlparse(url)
-    if u.scheme not in ("http", "https"):
-        raise ValueError(f"unsupported URL: {url[:80]}")
-    req = Request(url, headers={"User-Agent": "Mozilla/5.0 MathTran", "Accept": "image/*"})
-    with urlopen(req, timeout=FETCH_TIMEOUT) as r:   # noqa: S310 - 已限定 http/https
-        data = r.read(MAX_FETCH_BYTES + 1)
-    if len(data) > MAX_FETCH_BYTES:
-        raise ValueError("image too large")
-    mime = _sniff_image(data)
-    if not mime:
-        raise ValueError("not a PNG / JPEG / WebP / GIF image")
-    stem = Path(unquote(u.path)).stem or "image"
-    return {"name": stem + IMAGE_MIME[mime], "type": mime, "b64": base64.b64encode(data).decode("ascii")}
 
 
 class Api:

@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
+網頁介面可當成區域網路服務執行。 / Run the web UI as a LAN service.
+
+- `mathtran serve` 新增 `--host`，可開放區域網路連線（開放時會顯示安全提醒）；README 補上用 systemd 設成背景服務的步驟
+- `mathtran serve` gains `--host` to open the web UI to the local network (with a security warning); the README now shows how to run it as a systemd service
+- 修正：用區域網路 IP 連 `mathtran serve` 時，加入圖片會失敗（瀏覽器在非 HTTPS 連線不提供 `crypto.subtle`），「複製」也改有備援做法
+- Fix: adding images failed when `mathtran serve` was opened by LAN IP (browsers withhold `crypto.subtle` outside HTTPS); copying now has a fallback too
+- 網頁版：瀏覽器拖曳網頁圖片時只給網址（例如 Dia），改由伺服器下載圖片
+- Web UI: when a browser drops only an image URL (e.g. Dia), the server now downloads the image
+
 ## [0.3.0] - 2026-12-18
 
 Linux 桌面版支援、右鍵功能表、缺少套件時的說明視窗。 / Linux desktop app support, right-click menus, help when packages are missing.

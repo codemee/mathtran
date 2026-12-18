@@ -337,7 +337,7 @@ Windows 桌面版**沒有系統標題列**：頂端工具列兼任標題列，�
 | `mathtran cache [--clear]` | 查看快取筆數與位置；`--clear` 清除 |
 | `mathtran config --api-key KEY` | 儲存 API key（存於使用者目錄 `~/.mathtran/`） |
 | `mathtran config --model ID` | 設定辨識用的模型（預設 `claude-sonnet-5-5`；空字串 = 預設）；也可用環境變數 `MATHTRAN_MODEL`（優先） |
-| `mathtran serve [--port 8765]` | 啟動網頁介面 |
+| `mathtran serve [--port 8765] [--host 0.0.0.0] [--no-open]` | 啟動網頁介面。預設只開放本機；`--host 0.0.0.0` 讓區域網路也能連（見「[當成背景服務執行](#當成背景服務執行linux)」）；`--no-open` 不自動開瀏覽器 |
 | `mathtran gui` | 啟動桌面視窗 |
 
 範例：
@@ -371,6 +371,44 @@ echo '\begin{pmatrix}a&b\\c&d\end{pmatrix}' | mathtran render - -o matrix.svg
 - **失敗不會中斷整批**：個別圖片辨識或編譯失敗，其餘照常輸出，最後列出成功與失敗的張數；有任何失敗時結束碼是 1
 - **沒有設定 API key** 時會立刻停止，不會把每張圖都試一遍（快取裡已有結果的圖片不需要 API key）
 - 輸出到資料夾時，`-o` 一定要是資料夾；只有單張圖片才能 `-o` 到 `.svg` / `.png` / `.pdf` / `.tex` 檔
+
+### 當成背景服務執行（Linux）
+
+讓網頁介面開機就自動啟動，用瀏覽器開 `http://<這台電腦的 IP>:8790` 就能用。
+
+1. 建立 `~/.config/systemd/user/mathtran.service`：
+
+   ```ini
+   [Unit]
+   Description=MathTran web UI
+   After=network-online.target
+
+   [Service]
+   ExecStart=%h/.local/bin/mathtran serve --host 0.0.0.0 --port 8790 --no-open
+   # 讓服務找得到 tectonic（Homebrew 裝的在這裡）
+   Environment=PATH=/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+   Restart=on-failure
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+2. 啟用並啟動：
+
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user enable --now mathtran
+   loginctl enable-linger $USER   # 沒登入桌面也會執行
+   ```
+
+| 想做的事 | 指令 |
+|---|---|
+| 看狀態 | `systemctl --user status mathtran` |
+| 看紀錄 | `journalctl --user -u mathtran -f` |
+| 升級後重新啟動 | `systemctl --user restart mathtran` |
+| 停用 | `systemctl --user disable --now mathtran` |
+
+> ⚠️ 網頁介面**沒有登入功能**。`--host 0.0.0.0` 會讓同一個網路的人都能用你的 API key 辨識、也能改設定，只在信任的網路使用。只給自己用就拿掉 `--host 0.0.0.0`（預設只開放本機）。
 
 ### 公式小技巧
 

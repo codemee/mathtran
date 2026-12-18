@@ -20,3 +20,19 @@ def test_export_bad_latex():
 def test_icon():
     r = c.get('/icon.svg')
     assert r.status_code == 200 and b'<svg' in r.content
+
+
+def test_fetch_image_endpoint(monkeypatch):
+    """網頁版：有些瀏覽器（Dia）拖曳網頁圖片時只給網址，由伺服器下載。"""
+    from mathtran.core import webimage
+
+    def fake(url):
+        if url.endswith("bad"):
+            raise ValueError("not a PNG / JPEG / WebP / GIF image")
+        return {"name": "a.png", "type": "image/png", "b64": "AA=="}
+
+    monkeypatch.setattr(webimage, "fetch_image", fake)
+    r = c.post("/api/fetch-image", json={"url": "https://example.com/a.png"})
+    assert r.status_code == 200 and r.json()["name"] == "a.png"
+    r = c.post("/api/fetch-image", json={"url": "https://example.com/bad"})
+    assert r.status_code == 400 and "not a PNG" in r.json()["detail"]

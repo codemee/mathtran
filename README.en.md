@@ -341,7 +341,7 @@ The **status bar** at the bottom of the window shows what is happening:
 | `mathtran cache [--clear]` | Show the number of cached results and where they live; `--clear` empties it |
 | `mathtran config --api-key KEY` | Save the API key (stored under `~/.mathtran/`) |
 | `mathtran config --model ID` | Set the recognition model (default `claude-sonnet-5-5`; empty = default); the `MATHTRAN_MODEL` environment variable also works and takes priority |
-| `mathtran serve [--port 8765]` | Start the web UI |
+| `mathtran serve [--port 8765] [--host 0.0.0.0] [--no-open]` | Start the web UI. Listens on this computer only by default; `--host 0.0.0.0` opens it to the local network (see [Running as a background service](#running-as-a-background-service-linux)); `--no-open` skips opening a browser |
 | `mathtran gui` | Start the desktop window |
 
 Examples:
@@ -375,6 +375,44 @@ Rules for batch jobs:
 - **A failure does not stop the batch**: if one image fails to recognize or compile, the rest are still written, and the numbers of successes and failures are reported at the end; the exit code is 1 if anything failed
 - **With no API key** it stops right away instead of trying every image (images already in the cache need no API key)
 - When writing to a folder, `-o` must be a folder; only a single image can be written to an `.svg` / `.png` / `.pdf` / `.tex` file
+
+### Running as a background service (Linux)
+
+Start the web UI automatically at boot, then open `http://<this computer's IP>:8790` in a browser.
+
+1. Create `~/.config/systemd/user/mathtran.service`:
+
+   ```ini
+   [Unit]
+   Description=MathTran web UI
+   After=network-online.target
+
+   [Service]
+   ExecStart=%h/.local/bin/mathtran serve --host 0.0.0.0 --port 8790 --no-open
+   # So the service can find tectonic (Homebrew installs it here)
+   Environment=PATH=/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+   Restart=on-failure
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+2. Enable and start it:
+
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user enable --now mathtran
+   loginctl enable-linger $USER   # keep running without a desktop login
+   ```
+
+| To do this | Command |
+|---|---|
+| Check status | `systemctl --user status mathtran` |
+| Follow the log | `journalctl --user -u mathtran -f` |
+| Restart after upgrading | `systemctl --user restart mathtran` |
+| Disable | `systemctl --user disable --now mathtran` |
+
+> ⚠️ The web UI has **no login**. With `--host 0.0.0.0`, anyone on the same network can recognize images with your API key and change settings, so use it only on a trusted network. For your own use only, drop `--host 0.0.0.0` (the default listens on this computer only).
 
 ### Formula tips
 
