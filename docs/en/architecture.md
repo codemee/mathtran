@@ -29,8 +29,9 @@ The desktop app is just "a pywebview window + a local FastAPI server", sharing t
 |---|---|
 | `core/ocr.py` | `recognize()`: checks the cache first, calls the Claude vision API only on a miss; `clean_latex` strips code fences and `$$` / `\[ \]` |
 | `core/cache.py` | Recognition cache keyed by the image's SHA-256, stored in `~/.mathtran/cache.json` (thread lock + atomic writes; a corrupt file is treated as empty) |
-| `core/batch.py` | Batch export: file-name sanitizing and de-duplication (case-insensitive), `render_formats()` (each formula is compiled at most once; svg and pdf share it), `export_zip()` (web / desktop; per-item failures don't stop the batch, errors go to `errors.txt`), `collect_images()` (command line: expands folders, de-duplicates) |
-| `core/render.py` | Wraps the formula in a `standalone` document → tectonic compiles to PDF → PyMuPDF converts to SVG |
+| `core/batch.py` | Batch export: file-name sanitizing and de-duplication (case-insensitive), `render_formats()` (each formula is compiled at most once; svg, png and pdf share it; `png_dpi` / `png_transparent` only affect png), `export_zip()` (web / desktop; per-item failures don't stop the batch, errors go to `errors.txt`), `collect_images()` (command line: expands folders, de-duplicates) |
+| `core/render.py` | Wraps the formula in a `standalone` document → tectonic compiles to PDF → PyMuPDF converts to SVG / PNG (`pdf_to_png(pdf, dpi, transparent)`: 300 / 600 DPI, white or transparent, DPI metadata written) |
+| `core/docx_math.py` | Word (.docx) built-in equations, OMML → LaTeX: `extract_equations()` reads the zip and returns the equations in document order; `omml_to_latex()` converts one equation. Details: [Word equation conversion](https://github.com/codemee/mathtran/blob/main/docs/en/word-equations.md) |
 | `core/config.py` | API key (env var first, then `~/.mathtran/config.json`), model name, and validation / saving of the UI preferences (language, theme, thumbnail size, export formats) |
 | `core/i18n.py` | Multi-language messages for the back end: `tr()`, language resolution, the contextvar |
 | `cli.py` | `--version` and the subcommands `ocr` / `render` / `convert` / `cache` / `config` / `serve` / `gui`; several images are recognized in parallel with a `ThreadPoolExecutor` (3 by default) while compiling runs one after another; a missing API key aborts at the first failure; whether `-o` is a folder or a file is decided by whether it ends in `.svg` / `.pdf` / `.tex` |
@@ -44,7 +45,7 @@ The desktop app is just "a pywebview window + a local FastAPI server", sharing t
 |---|---|
 | `GET /api/health` | Reports whether the API key and tectonic are available |
 | `POST /api/config` | Saves the API key |
-| `GET /api/settings` | Returns `{lang, theme, thumb, formats}` |
+| `GET /api/settings` | Returns `{lang, theme, thumb, formats, png_dpi, png_bg}` |
 | `PUT /api/settings` | Partially updates the UI preferences; one invalid field rejects the whole request (400) |
 | `POST /api/ocr[?force=true]` | Upload an image (multipart `file`); returns `{latex, hash, cached}`; `force=true` ignores the cache |
 | `POST /api/cache/lookup` | Send `{hashes: [...]}`; returns the hits as `{hash: {latex, edited}}` |
@@ -52,8 +53,9 @@ The desktop app is just "a pywebview window + a local FastAPI server", sharing t
 | `GET /api/cache` | Returns `{count, edited, bytes, path}` (entries, how many were hand-edited, file size, location) |
 | `DELETE /api/cache` | Clears the whole cache; returns `{removed}` |
 | `POST /api/cache/remove` | Send `{hashes: [...]}`; clears only those images' cache; returns `{removed}` |
-| `POST /api/export/svg`, `/pdf`, `/tex` | Send `{latex}`; returns a single file (`tex` is a complete, compilable document and needs no tectonic) |
-| `POST /api/export/batch` | Send `{formats: ["svg","pdf","tex"], items: [{name, latex}]}`; returns a zip; headers `X-Ok-Count` (files written) / `X-Fail-Count` (items that failed or were skipped) |
+| `POST /api/export/svg`, `/png`, `/pdf`, `/tex` | Send `{latex, png_dpi?, png_bg?}`; returns a single file (`tex` is a complete, compilable document and needs no tectonic; `png_dpi` is 300 or 600 and `png_bg` is `white` or `transparent`, only meaningful for png; invalid values return 400) |
+| `POST /api/docx` | Upload a `.docx` (multipart `file`); returns `{equations: [{latex, display, context, part, warnings}], ole_count}`; converted locally, no cache, no Claude call; an invalid docx returns 400 |
+| `POST /api/export/batch` | Send `{formats: ["svg","png","pdf","tex"], png_dpi?, png_bg?, items: [{name, latex}]}`; returns a zip; headers `X-Ok-Count` (files written) / `X-Fail-Count` (items that failed or were skipped) |
 
 The server binds to `127.0.0.1` only.
 
@@ -81,7 +83,8 @@ flowchart TD
 - **Scopes** (current / checked / all) only choose *which items* go through the same flow: only items without a result are recognized, unless "ignore cache" is ticked.
 - **Failures**: an individual failure only marks that image; an error mentioning "API key" is treated as fatal and aborts the batch (so you don't get one failure per image).
 - **Prompt version (`ocr.PROMPT_VERSION`)**: every cache record carries the `prompt` version. It is bumped whenever the prompt changes; results from older versions that were not hand-edited count as stale (`cache.get/lookup(min_prompt=…)` don't return them) and are recognized again; `edited=True` entries are always valid; a manual edit never silently upgrades `prompt`. v1 transcribed only formulas and dropped Chinese text in the image; v2 asks for all text, as `\text{…}`.
-- **Batch export**: formats are multi-select (`formats`). Each item is compiled at most once (svg and pdf share the same PDF); `.tex` needs no compilation, so it is still written when compilation fails. The front end sends every item that has a result to `/api/export/batch`; the server compiles them one by one and zips them. The desktop app then lets the user pick a folder through `js_api.save_zip_to_folder` and extracts there (`extract_zip`: keeps only the file name to prevent path traversal, never overwrites existing files); the browser version just downloads the zip.
+- **Word equations skip this pipeline**: an item with `kind: "docx"` has no image and no hash, so it is not looked up in or written back to the cache (`persistNow` returns when there is no `hash`), is not recognized (`runOcr` filters it out first), and clearing the cache only touches items with images (`imageItems()`). Exported files are named by `stem` (`document-01`).
+- **Batch export**: formats are multi-select (`formats`). Each item is compiled at most once (svg, png and pdf share the same PDF); `.tex` needs no compilation, so it is still written when compilation fails. The front end sends every item that has a result to `/api/export/batch`; the server compiles them one by one and zips them. The desktop app then lets the user pick a folder through `js_api.save_zip_to_folder` and extracts there (`extract_zip`: keeps only the file name to prevent path traversal, never overwrites existing files); the browser version just downloads the zip.
 
 ## Language, theme and settings
 
@@ -152,6 +155,7 @@ flowchart LR
 | Status bar | All progress, results and errors go to the bottom bar; `setErr("")` clears only *errors*, so it never overwrites "Saved: path" |
 | Cloud-only OCR | Local pix2tex would pull in PyTorch (1–2 GB when packaged), so it was dropped |
 | Blocking endpoints must not be `async def` | `/api/ocr` started as `async def` but made blocking network calls, stalling the whole event loop; during parallel batch recognition even cache lookups were held up. It is now a plain `def`, run in FastAPI's thread pool |
+| PNG resolution and background | `pdf_to_png` renders with `get_pixmap(dpi=…, alpha=transparent)`; only 300 / 600 DPI are allowed (validated by the server and the settings file; invalid `png_dpi` / `png_bg` return 400). `pix.set_dpi()` must be called, or the PNG has no DPI metadata and the pasted size in Word is wrong. Black text is hard to see on a transparent PNG in dark image viewers, so white is the default. The front end sends the options with every request (`pngOpts()`) instead of the server reading the settings file, so the command line can choose independently (`--png-dpi` / `--png-bg`) |
 | Route order | `POST /api/export/batch` must be registered **before** `/api/export/{fmt}`, otherwise `batch` is taken as a format and returns 404 |
 | Image list uses a fixed height, not `aspect-ratio` | In CSS Grid, `aspect-ratio` is not used when computing row heights, so cards overlapped (the next row covered the previous row's image). Now `height: calc(var(--thumb) * .75)` |
 | Thumbnails use `object-fit: contain` | The whole image is visible, uncropped; checkbox and badge are absolutely positioned over the picture area, while the file name is a separate caption strip below it (it never covers the image; long names get a JS "middle ellipsis" so the distinguishing end stays visible) |

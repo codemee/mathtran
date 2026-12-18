@@ -1,7 +1,7 @@
 [project]
 name = "mathtran"
-version = "0.1.10"
-description = "Image math formula to LaTeX, with live preview and SVG / PDF / .tex export (CLI, web and desktop app)"
+version = "0.2.0"
+description = "Math formulas in images or Word files to LaTeX, with live preview and SVG / PNG / PDF / .tex export (CLI, web and desktop app)"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]

@@ -164,5 +164,19 @@ def pdf_to_svg(pdf: bytes) -> str:
         return doc[0].get_svg_image(text_as_path=True)
 
 
+PNG_DPI = 300
+
+
+def pdf_to_png(pdf: bytes, dpi: int = PNG_DPI, transparent: bool = False) -> bytes:
+    """第一頁轉成 PNG（預設 300 DPI、白色不透明底；transparent=True 為透明背景）。
+
+    會寫入 DPI 中繼資料，貼進 Word 等軟體時大小才正確。
+    """
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        pix = doc[0].get_pixmap(dpi=dpi, alpha=transparent)
+        pix.set_dpi(dpi, dpi)
+        return pix.tobytes("png")
+
+
 def to_svg(latex: str) -> str:
     return pdf_to_svg(to_pdf(latex))

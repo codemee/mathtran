@@ -5,6 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+Word 方程式匯入與 PNG 匯出。 / Word equation import and PNG export.
+
+### 繁體中文
+
+- **加入 Word 檔（.docx）**：自動取出內建方程式（OMML）並轉成 LaTeX，**每條方程式是清單中的一項**；在本機轉換，**不用 API key、不花費用**。涵蓋分數、上下標、根號、積分與連加、括號、矩陣、cases、對齊方程式、函數與極限、重音、文字樣式與常見符號；掃描本文、文字方塊、頁首頁尾、註腳與註解
+- 轉換不完整的項目標示紅色「請檢查」；舊版 Equation / MathType 物件無法轉換，會略過並提示個數
+- 新增 `mathtran docx 檔案.docx`（`--json`、`-o 資料夾/ -f …`）與 `POST /api/docx`
+- **匯出 PNG**：解析度可選 **300 / 600 DPI**，背景可選**白色或透明**；寫入 DPI 中繼資料。介面、`/api/export/png`、批次匯出與命令列（`-o x.png`、`-f png`、`--png-dpi`、`--png-bg`）都支援，選項會被記住
+- 技術文件新增 [Word 方程式轉換](docs/zh-TW/word-equations.md)
+
+### English
+
+- **Add Word files (.docx)**: built-in equations (OMML) are extracted and converted to LaTeX, **each equation becoming one item in the list**; converted locally, **no API key, no cost**. Covers fractions, super / subscripts, roots, integrals and sums, brackets, matrices, cases, aligned equations, functions and limits, accents, text styles and common symbols; scans the body, text boxes, headers and footers, footnotes and comments
+- Incompletely converted items get a red "Check it" badge; legacy Equation / MathType objects cannot be converted and are skipped with a count
+- New `mathtran docx FILE.docx` (`--json`, `-o FOLDER/ -f …`) and `POST /api/docx`
+- **PNG export**: **300 / 600 DPI** and a **white or transparent** background, with DPI metadata written. Supported in the UI, `/api/export/png`, batch export and the command line (`-o x.png`, `-f png`, `--png-dpi`, `--png-bg`); the choices are remembered
+- New technical doc [Word equation conversion](docs/en/word-equations.md)
+
 ## [0.1.10] - 2026-12-07
 
 修正 macOS 桌面版的 App 選單沒有中文。 / Fix the macOS app menu not being localized.

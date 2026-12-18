@@ -29,8 +29,9 @@ flowchart LR
 |---|---|
 | `core/ocr.py` | `recognize()`：先查快取、沒有才呼叫 Claude 視覺 API；`clean_latex` 去除程式碼圍欄與 `$$`、`\[ \]` |
 | `core/cache.py` | 辨識快取：以圖片 SHA-256 為鍵存於 `~/.mathtran/cache.json`（執行緒鎖 + 原子寫入，檔案損毀時視為空） |
-| `core/batch.py` | 批次匯出：檔名清理與去重（不分大小寫）、`render_formats()`（每個公式最多編譯一次，svg 與 pdf 共用）、`export_zip()`（網頁 / 桌面版，個別失敗不中斷、錯誤寫入 `errors.txt`）、`collect_images()`（命令列：展開資料夾、去重） |
-| `core/render.py` | 把公式包成 `standalone` 文件 → tectonic 編譯成 PDF → PyMuPDF 轉 SVG |
+| `core/batch.py` | 批次匯出：檔名清理與去重（不分大小寫）、`render_formats()`（每個公式最多編譯一次，svg、png 與 pdf 共用；`png_dpi` / `png_transparent` 只影響 png）、`export_zip()`（網頁 / 桌面版，個別失敗不中斷、錯誤寫入 `errors.txt`）、`collect_images()`（命令列：展開資料夾、去重） |
+| `core/render.py` | 把公式包成 `standalone` 文件 → tectonic 編譯成 PDF → PyMuPDF 轉 SVG / PNG（`pdf_to_png(pdf, dpi, transparent)`：300 / 600 DPI、白底或透明，寫入 DPI 中繼資料） |
+| `core/docx_math.py` | Word（.docx）內建方程式 OMML → LaTeX：`extract_equations()` 讀 zip、依文件順序取出方程式；`omml_to_latex()` 轉換單一方程式。細節見 [Word 方程式轉換](https://github.com/codemee/mathtran/blob/main/docs/zh-TW/word-equations.md) |
 | `core/config.py` | API key（環境變數優先，其次 `~/.mathtran/config.json`）、模型名稱，以及介面偏好（語言、配色、縮圖、匯出格式）的驗證與保存 |
 | `core/i18n.py` | 後端訊息的多語系：`tr()`、語言解析、contextvar |
 | `cli.py` | `--version` 與子指令 `ocr` / `render` / `convert` / `cache` / `config` / `serve` / `gui`；多張圖片用 `ThreadPoolExecutor` 並行辨識（預設 3 張），編譯依序進行；沒有 API key 時第一個失敗就中止；輸出到資料夾與輸出成檔案由 `-o` 是否為 `.svg` / `.pdf` / `.tex` 判斷 |
@@ -44,7 +45,7 @@ flowchart LR
 |---|---|
 | `GET /api/health` | 回報 API key、tectonic 是否可用 |
 | `POST /api/config` | 儲存 API key |
-| `GET /api/settings` | 回傳 `{lang, theme, thumb, formats}` |
+| `GET /api/settings` | 回傳 `{lang, theme, thumb, formats, png_dpi, png_bg}` |
 | `PUT /api/settings` | 部分更新介面偏好；任何一項不合法就整批拒絕（400） |
 | `POST /api/ocr[?force=true]` | 上傳圖片（multipart `file`），回傳 `{latex, hash, cached}`；`force=true` 忽略快取 |
 | `POST /api/cache/lookup` | 傳入 `{hashes: [...]}`，回傳命中的 `{hash: {latex, edited}}` |
@@ -52,8 +53,9 @@ flowchart LR
 | `GET /api/cache` | 回傳 `{count, edited, bytes, path}`（筆數、其中手動修改的筆數、檔案大小、位置） |
 | `DELETE /api/cache` | 清除全部快取，回傳 `{removed}` |
 | `POST /api/cache/remove` | 傳入 `{hashes: [...]}`，只清除指定圖片的快取，回傳 `{removed}` |
-| `POST /api/export/svg`、`/pdf`、`/tex` | 傳入 `{latex}`，回傳單一檔案內容（`tex` 是完整可編譯文件，不需要 tectonic） |
-| `POST /api/export/batch` | 傳入 `{formats: ["svg","pdf","tex"], items: [{name, latex}]}`，回傳 zip；標頭 `X-Ok-Count`（成功寫入的檔案數）/ `X-Fail-Count`（失敗或略過的項目數） |
+| `POST /api/export/svg`、`/png`、`/pdf`、`/tex` | 傳入 `{latex, png_dpi?, png_bg?}`，回傳單一檔案內容（`tex` 是完整可編譯文件，不需要 tectonic；`png_dpi` 為 300 或 600、`png_bg` 為 `white` 或 `transparent`，只對 png 有意義，不合法回 400） |
+| `POST /api/docx` | 上傳 `.docx`（multipart `file`），回傳 `{equations: [{latex, display, context, part, warnings}], ole_count}`；本機轉換，不用快取、不呼叫 Claude；不是有效的 docx 回 400 |
+| `POST /api/export/batch` | 傳入 `{formats: ["svg","png","pdf","tex"], png_dpi?, png_bg?, items: [{name, latex}]}`，回傳 zip；標頭 `X-Ok-Count`（成功寫入的檔案數）/ `X-Fail-Count`（失敗或略過的項目數） |
 
 服務只綁定 `127.0.0.1`。
 
@@ -81,7 +83,8 @@ flowchart TD
 - **辨識範圍**（目前檢視 / 勾選 / 全部）只是「對哪些項目執行同一個流程」：沒有結果的才辨識，除非勾了「忽略快取」。
 - **失敗處理**：個別失敗只標記該張；錯誤訊息含「API key」時視為致命，整批中止（避免每張都失敗一次）。
 - **提示詞版本（`ocr.PROMPT_VERSION`）**：快取每筆記錄 `prompt` 版本。提示詞改版時 +1，舊版本辨識且未被手動修改的結果視為過期（`cache.get/lookup(min_prompt=…)` 不回傳），會重新辨識；`edited=True` 的永遠有效；手動修改不會把 `prompt` 偷偷升級。v1 只轉錄公式、會漏掉圖上的中文，v2 要求連同所有文字以 `\text{…}` 轉錄。
-- **批次匯出**：格式可複選（`formats`）。每個項目最多編譯一次（svg 與 pdf 共用同一份 PDF）；`.tex` 不需編譯，所以即使編譯失敗仍會輸出。前端把所有有結果的項目送到 `/api/export/batch`，伺服器依序編譯、打包成 zip。桌面版再由 `js_api.save_zip_to_folder` 讓使用者選資料夾並解壓（`extract_zip`：只取檔名防路徑穿越、不覆蓋既有檔案）；瀏覽器版直接下載 zip。
+- **Word 方程式不進這套流程**：`kind: "docx"` 的項目沒有圖片、沒有雜湊，所以不查快取、不存回快取（`persistNow` 遇到沒有 `hash` 就略過）、不參與辨識（`runOcr` 先濾掉）、清除快取只處理有圖片的項目（`imageItems()`）。匯出檔名用 `stem`（`文件名-01`）。
+- **批次匯出**：格式可複選（`formats`）。每個項目最多編譯一次（svg、png 與 pdf 共用同一份 PDF）；`.tex` 不需編譯，所以即使編譯失敗仍會輸出。前端把所有有結果的項目送到 `/api/export/batch`，伺服器依序編譯、打包成 zip。桌面版再由 `js_api.save_zip_to_folder` 讓使用者選資料夾並解壓（`extract_zip`：只取檔名防路徑穿越、不覆蓋既有檔案）；瀏覽器版直接下載 zip。
 
 ## 多語系、配色與設定
 
@@ -153,6 +156,7 @@ flowchart LR
 | OCR 只用雲端 | 本機 pix2tex 會帶入 PyTorch（打包 1–2 GB），故捨棄 |
 | 阻塞的 API 不能用 `async def` | `/api/ocr` 一開始是 `async def` 卻做阻塞的網路呼叫，會卡住整個事件迴圈，批次並行辨識時連快取查詢都被拖住。改為同步 `def`，由 FastAPI 的執行緒池並行處理 |
 | 路由順序 | `POST /api/export/batch` 必須註冊在 `/api/export/{fmt}` **之前**，否則 `batch` 會被當成格式而回 404 |
+| PNG 的解析度與背景 | `pdf_to_png` 以 `get_pixmap(dpi=…, alpha=transparent)` 輸出；解析度只允許 300 / 600（伺服器與設定檔都驗證，`png_dpi` / `png_bg` 不合法就 400）。必須呼叫 `pix.set_dpi()`，PNG 才有 DPI 中繼資料，貼進 Word 時大小才是實際尺寸。透明背景下黑字在深色看圖軟體看不清楚，所以預設白底。選項由前端每次請求帶上（`pngOpts()`），而不是由伺服器讀設定檔，命令列才能各自指定（`--png-dpi` / `--png-bg`） |
 | 圖片清單用「指定高度」而非 `aspect-ratio` | 在 CSS Grid 裡，`aspect-ratio` 不會被列高計算採用，卡片會互相重疊（下一列蓋住上一列的圖）。改用 `height: calc(var(--thumb) * .75)` |
 | 縮圖用 `object-fit: contain` | 完整顯示整張圖，不裁切；勾選框與標籤以絕對定位疊在圖片區上，檔名是圖片下方獨立的說明列（不蓋住圖，過長時用 JS 做「中間省略」以保留結尾差異） |
 | 預覽不能用 flex 置中 | `display:flex; justify-content:center` 在內容比容器寬時，左側會超出可捲動範圍而被切掉、捲不到。預覽區改用一般區塊 + `text-align:center` |

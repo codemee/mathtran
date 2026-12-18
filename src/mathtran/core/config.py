@@ -17,11 +17,15 @@ DEFAULT_SETTINGS: dict = {
     "theme": "system",       # system | light | dark
     "thumb": 170,            # 縮圖大小（px）
     "formats": ["svg"],      # 匯出格式（複選）
+    "png_dpi": 300,          # PNG 解析度：300 | 600
+    "png_bg": "white",       # PNG 背景：white | transparent
 }
 LANG_CHOICES = ("system", "zh-TW", "en")
 THEME_CHOICES = ("system", "light", "dark")
-FORMAT_CHOICES = ("svg", "pdf", "tex")
+FORMAT_CHOICES = ("svg", "png", "pdf", "tex")
 THUMB_RANGE = (100, 320)
+PNG_DPI_CHOICES = (300, 600)
+PNG_BG_CHOICES = ("white", "transparent")
 
 
 def _load() -> dict:
@@ -83,6 +87,10 @@ def _clean_setting(key: str, value):
         return value
     if key == "thumb" and isinstance(value, int) and not isinstance(value, bool) \
             and THUMB_RANGE[0] <= value <= THUMB_RANGE[1]:
+        return value
+    if key == "png_dpi" and isinstance(value, int) and not isinstance(value, bool) and value in PNG_DPI_CHOICES:
+        return value
+    if key == "png_bg" and value in PNG_BG_CHOICES:
         return value
     if key == "formats" and isinstance(value, list) and value \
             and all(v in FORMAT_CHOICES for v in value):

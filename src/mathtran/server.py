@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import APP_NAME, APP_TITLE, __version__
-from .core import batch, cache, config, i18n, ocr, render
+from .core import batch, cache, config, docx_math, i18n, ocr, render
 from .core.i18n import tr
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -48,6 +49,15 @@ app.add_middleware(LangMiddleware)
 
 class LatexIn(BaseModel):
     latex: str
+    png_dpi: int = render.PNG_DPI          # 只對 png 有效：300 | 600
+    png_bg: str = "white"                  # 只對 png 有效：white | transparent
+
+
+def _png_options(dpi: int, bg: str) -> tuple[int, bool]:
+    """驗證 PNG 解析度與背景，回傳 (dpi, 是否透明)；不合法就 400。"""
+    if dpi not in config.PNG_DPI_CHOICES or bg not in config.PNG_BG_CHOICES:
+        raise HTTPException(400, tr("bad_png_opts"))
+    return dpi, bg == "transparent"
 
 
 class SettingsIn(BaseModel):
@@ -55,6 +65,8 @@ class SettingsIn(BaseModel):
     theme: str | None = None
     thumb: int | None = None
     formats: list[str] | None = None
+    png_dpi: int | None = None
+    png_bg: str | None = None
 
 
 @app.get("/api/settings")
@@ -121,6 +133,28 @@ def api_ocr(file: UploadFile = File(...), force: bool = False):
     return {"latex": r.latex, "hash": r.hash, "cached": r.cached}
 
 
+MAX_DOCX_BYTES = 200 * 1024 * 1024
+
+
+@app.post("/api/docx")
+def api_docx(file: UploadFile = File(...)):
+    """上傳 Word 檔（.docx），取出內建方程式並轉成 LaTeX（本機轉換，不呼叫 Claude、不使用快取）。"""
+    data = file.file.read(MAX_DOCX_BYTES + 1)
+    if len(data) > MAX_DOCX_BYTES:
+        raise HTTPException(400, tr("docx_too_big", part=file.filename or "docx"))
+    try:
+        r = docx_math.extract_equations(io.BytesIO(data))
+    except docx_math.DocxError as e:
+        raise HTTPException(400, str(e))
+    return {
+        "equations": [
+            {"latex": q.latex, "display": q.display, "context": q.context, "part": q.part, "warnings": q.warnings}
+            for q in r.equations
+        ],
+        "ole_count": r.ole_count,
+    }
+
+
 class LookupIn(BaseModel):
     hashes: list[str]
 
@@ -170,6 +204,8 @@ class BatchItem(BaseModel):
 class BatchIn(BaseModel):
     formats: list[str]
     items: list[BatchItem]
+    png_dpi: int = render.PNG_DPI
+    png_bg: str = "white"
 
 
 @app.post("/api/export/batch")  # 必須在 /api/export/{fmt} 之前註冊
@@ -178,7 +214,8 @@ def api_export_batch(body: BatchIn):
         raise HTTPException(400, tr("bad_formats"))
     if not body.items:
         raise HTTPException(400, tr("no_items"))
-    r = batch.export_zip([i.model_dump() for i in body.items], body.formats)
+    dpi, transparent = _png_options(body.png_dpi, body.png_bg)
+    r = batch.export_zip([i.model_dump() for i in body.items], body.formats, dpi, transparent)
     if r.ok == 0:
         raise HTTPException(400, tr("all_failed", details="\n".join(r.errors)[:1500]))
     return Response(
@@ -192,6 +229,7 @@ def api_export_batch(body: BatchIn):
 def api_export(fmt: str, body: LatexIn):
     if fmt not in batch.FORMATS:
         raise HTTPException(404, tr("bad_fmt"))
+    dpi, transparent = _png_options(body.png_dpi, body.png_bg)
     if fmt == "tex":
         return Response(render.to_tex(body.latex), media_type="text/plain; charset=utf-8")
     try:
@@ -200,6 +238,8 @@ def api_export(fmt: str, body: LatexIn):
         raise HTTPException(400, str(e))
     if fmt == "pdf":
         return Response(pdf, media_type="application/pdf")
+    if fmt == "png":
+        return Response(render.pdf_to_png(pdf, dpi, transparent), media_type="image/png")
     return Response(render.pdf_to_svg(pdf), media_type="image/svg+xml")
 
 

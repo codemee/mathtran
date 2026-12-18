@@ -14,7 +14,7 @@ from . import APP_TITLE
 from .core import batch, config, ocr, render
 from .core.i18n import tr
 
-app = typer.Typer(help="MathTran：圖片數學公式 → LaTeX，並匯出 SVG / PDF / LaTeX", no_args_is_help=True)
+app = typer.Typer(help="MathTran：圖片數學公式 → LaTeX，並匯出 SVG / PNG / PDF / LaTeX", no_args_is_help=True)
 
 
 def _version(value: bool):
@@ -35,20 +35,32 @@ def _fail(e: Exception | str):
     raise typer.Exit(1)
 
 
-FILE_EXTS = (".svg", ".pdf", ".tex")
+FILE_EXTS = (".svg", ".png", ".pdf", ".tex")
 
 
 def _is_file_target(p: Path) -> bool:
     return p.suffix.lower() in FILE_EXTS
 
 
-def _write_files(paths: list[Path], latex: str):
-    """把一個公式寫成 paths 指定的檔案（依副檔名：.svg / .pdf / .tex）；svg 與 pdf 只編譯一次。"""
+PNG_DPI_OPT = typer.Option(300, "--png-dpi", help="PNG 解析度：300 或 600")
+PNG_BG_OPT = typer.Option("white", "--png-bg", help="PNG 背景：white（白色）或 transparent（透明）")
+
+
+def _png_opts(dpi: int, bg: str) -> tuple[int, bool]:
+    if dpi not in config.PNG_DPI_CHOICES:
+        raise typer.BadParameter(tr("bad_dpi"), param_hint="--png-dpi")
+    if bg not in config.PNG_BG_CHOICES:
+        raise typer.BadParameter(tr("bad_bg"), param_hint="--png-bg")
+    return dpi, bg == "transparent"
+
+
+def _write_files(paths: list[Path], latex: str, png_dpi: int = 300, png_bg: str = "white"):
+    """把一個公式寫成 paths 指定的檔案（依副檔名：.svg / .png / .pdf / .tex）；svg、png 與 pdf 只編譯一次。"""
     bad = [p for p in paths if not _is_file_target(p)]
     if bad:
         raise typer.BadParameter(tr("bad_ext"))
     formats = batch.clean_formats([p.suffix.lower().lstrip(".") for p in paths])
-    files, err = batch.render_formats(latex, formats)
+    files, err = batch.render_formats(latex, formats, *_png_opts(png_dpi, png_bg))
     for p in paths:
         data = files.get(p.suffix.lower().lstrip("."))
         if data is not None:
@@ -130,6 +142,71 @@ def ocr_cmd(
         raise typer.Exit(1)
 
 
+@app.command("docx")
+def docx_cmd(
+    file: Path = typer.Argument(..., exists=True, dir_okay=False, help="Word 檔（.docx）"),
+    output: Optional[Path] = typer.Option(None, "-o", "--output", help="輸出資料夾（每條方程式一個檔案）；不指定就印到畫面"),
+    format: list[str] = typer.Option(None, "--format", "-f", help="輸出到資料夾時的格式：svg / png / pdf / tex（可重複，預設 tex）"),
+    as_json: bool = typer.Option(False, "--json", help='輸出 JSON：[{"latex", "display", "context", "part", "warnings"}, ...]'),
+    png_dpi: int = PNG_DPI_OPT,
+    png_bg: str = PNG_BG_OPT,
+):
+    """取出 Word 檔裡的內建方程式（OMML）並轉成 LaTeX；不用 API key、不花費用。
+
+    \b
+    mathtran docx report.docx                  印出所有方程式的 LaTeX
+    mathtran docx report.docx --json           輸出 JSON
+    mathtran docx report.docx -o out/ -f svg   每條方程式輸出一個 SVG
+    """
+    from .core import docx_math
+
+    try:
+        result = docx_math.extract_equations(file)
+    except docx_math.DocxError as e:
+        _fail(e)
+    eqs = result.equations
+    for i, eq in enumerate(eqs, 1):
+        if eq.warnings:
+            typer.secho(tr("docx_warn", i=i, warns=", ".join(eq.warnings)), fg="yellow", err=True)
+    if result.ole_count:
+        typer.secho(tr("docx_ole_skipped", n=result.ole_count), fg="yellow", err=True)
+    if as_json:
+        typer.echo(json.dumps(
+            [{"latex": e.latex, "display": e.display, "context": e.context, "part": e.part, "warnings": e.warnings} for e in eqs],
+            ensure_ascii=False, indent=2,
+        ))
+        return
+    if not eqs:
+        typer.echo(tr("docx_none"), err=True)
+        return
+    if output is None:
+        for i, eq in enumerate(eqs, 1):
+            typer.echo(f"% {i}" + (f"  {eq.context}" if eq.context else "") + f"\n{eq.latex}\n")
+        typer.echo(tr("docx_summary", n=len(eqs)), err=True)
+        return
+    try:
+        formats = batch.clean_formats(format or ["tex"])
+    except ValueError:
+        raise typer.BadParameter(tr("bad_formats"), param_hint="--format")
+    png_opts = _png_opts(png_dpi, png_bg)
+    output.mkdir(parents=True, exist_ok=True)
+    width = len(str(len(eqs)))
+    ok, failed, written = 0, 0, 0
+    for i, eq in enumerate(eqs, 1):
+        out_files, err = batch.render_formats(eq.latex, formats, *png_opts)
+        for ext, data in out_files.items():
+            (output / f"{file.stem}-{i:0{width}d}.{ext}").write_bytes(data)
+            written += 1
+        if err:
+            failed += 1
+            typer.secho(f"#{i}: {err}", fg="red", err=True)
+        else:
+            ok += 1
+    typer.echo(tr("batch_summary", ok=ok, failed=failed, files=written, dir=output), err=True)
+    if failed:
+        raise typer.Exit(1)
+
+
 @app.command("cache")
 def cache_cmd(clear: bool = typer.Option(False, "--clear", help="清除所有快取")):
     """查看或清除辨識快取。"""
@@ -145,10 +222,12 @@ def cache_cmd(clear: bool = typer.Option(False, "--clear", help="清除所有快
 @app.command("render")
 def render_cmd(
     latex: str = typer.Argument(..., help='LaTeX 公式，"-" 表示從 stdin 讀取'),
-    output: list[Path] = typer.Option(..., "-o", "--output", help=".svg、.pdf 或 .tex；可重複，一次輸出多種格式"),
+    output: list[Path] = typer.Option(..., "-o", "--output", help=".svg、.png、.pdf 或 .tex；可重複，一次輸出多種格式"),
+    png_dpi: int = PNG_DPI_OPT,
+    png_bg: str = PNG_BG_OPT,
 ):
-    """LaTeX → SVG / PDF / .tex（完整、可自行編譯的文件）。"""
-    _write_files(output, sys.stdin.read() if latex == "-" else latex)
+    """LaTeX → SVG / PNG（300 DPI）/ PDF / .tex（完整、可自行編譯的文件）。"""
+    _write_files(output, sys.stdin.read() if latex == "-" else latex, png_dpi, png_bg)
 
 
 @app.command("convert")
@@ -156,14 +235,16 @@ def convert_cmd(
     images: list[Path] = typer.Argument(..., exists=True, help="圖片或資料夾路徑（可以多個）"),
     output: list[Path] = typer.Option(
         ..., "-o", "--output",
-        help="單張圖片：.svg / .pdf / .tex 檔（可重複）；多張或資料夾：輸出資料夾（檔名 = 圖檔名）",
+        help="單張圖片：.svg / .png / .pdf / .tex 檔（可重複）；多張或資料夾：輸出資料夾（檔名 = 圖檔名）",
     ),
-    format: list[str] = typer.Option(None, "--format", "-f", help="輸出到資料夾時的格式：svg / pdf / tex（可重複，預設 svg）"),
+    format: list[str] = typer.Option(None, "--format", "-f", help="輸出到資料夾時的格式：svg / png / pdf / tex（可重複，預設 svg）"),
     no_cache: bool = NO_CACHE,
     jobs: int = JOBS,
     recursive: bool = RECURSIVE,
+    png_dpi: int = PNG_DPI_OPT,
+    png_bg: str = PNG_BG_OPT,
 ):
-    """圖片 → LaTeX → SVG / PDF / .tex（一步完成）；多張圖片或資料夾會批次處理。
+    """圖片 → LaTeX → SVG / PNG（300 DPI）/ PDF / .tex（一步完成）；多張圖片或資料夾會批次處理。
 
     \b
     mathtran convert a.png -o a.svg -o a.tex     單張，輸出多個檔案
@@ -180,7 +261,7 @@ def convert_cmd(
         except ocr.OcrError as e:
             _fail(e)
         typer.echo(latex)
-        _write_files(output, latex)
+        _write_files(output, latex, png_dpi, png_bg)
         return
 
     if len(output) != 1 or _is_file_target(output[0]):
@@ -189,6 +270,7 @@ def convert_cmd(
         formats = batch.clean_formats(format or ["svg"])
     except ValueError:
         raise typer.BadParameter(tr("bad_formats"), param_hint="--format")
+    png_opts = _png_opts(png_dpi, png_bg)
     out_dir = output[0]
     out_dir.mkdir(parents=True, exist_ok=True)
     results = _recognize_all(files, not no_cache, jobs)
@@ -200,7 +282,7 @@ def convert_cmd(
             if not err:
                 typer.secho(tr("empty_skipped", name=f.name), fg="red", err=True)
             continue
-        out_files, render_err = batch.render_formats(latex.strip(), formats)
+        out_files, render_err = batch.render_formats(latex.strip(), formats, *png_opts)
         for ext, data in out_files.items():
             (out_dir / f"{stem}.{ext}").write_bytes(data)
             written += 1

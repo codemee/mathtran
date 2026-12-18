@@ -2,7 +2,7 @@
 
 # MathTran
 
-**Math formula in an image → LaTeX → preview → export SVG / PDF**
+**Math formulas in images or Word files → LaTeX → preview → export SVG / PNG / PDF**
 
 🌐 English ｜ [繁體中文](https://github.com/codemee/mathtran/blob/main/README.md) ｜ Technical docs: [Architecture & design (English)](https://github.com/codemee/mathtran/blob/main/docs/en/architecture.md)
 
@@ -16,7 +16,8 @@
 | ② Recognize as LaTeX | A Claude vision model turns each image into LaTeX; recognize just the **current** one (the one shown on the right), the **checked** ones, or **all**. Results are **cached**, so nothing is recognized twice |
 | ③ View and edit | Click an image on the left and its LaTeX appears on the right, ready to edit (edits are cached too) |
 | ④ Preview | Instant "live" preview (works offline), switchable to an "accurate" preview compiled with real LaTeX; formulas that are too long shrink automatically so the **whole formula stays visible** |
-| ⑤ Export | Export **SVG** (text converted to outlines), **PDF** and **LaTeX (.tex)** — **formats are multi-select** — again for the **current**, **checked** or **all** images |
+| ⑤ Export | Export **SVG** (text converted to outlines), **PNG** (300 / 600 DPI, white or transparent background), **PDF** and **LaTeX (.tex)** — **formats are multi-select** — again for the **current**, **checked** or **all** images |
+| ＋ Word file | Add a **.docx** to the list and its **built-in equations** are extracted and converted to LaTeX automatically (done locally: **no API key, no cost**); editing, preview and export then work exactly as for images. See "[Adding Word files](#adding-word-files)" below |
 
 Three ways to use it, all sharing one core:
 
@@ -24,7 +25,7 @@ Three ways to use it, all sharing one core:
 |---|---|---|
 | Desktop window | `mathtran gui` | Everyday use; exports open a "Save as" dialog |
 | Browser | `mathtran serve` | Working in a browser tab |
-| Command line | `mathtran ocr / render / convert` | Batch jobs on folders, scripting |
+| Command line | `mathtran ocr / render / convert / docx` | Batch jobs on folders and Word files, scripting |
 
 ## Installation
 
@@ -75,7 +76,7 @@ Steps:
 
 ### Setting the API key
 
-Image recognition needs an Anthropic API key (not needed for LaTeX → SVG / PDF / .tex only). Any one of:
+Image recognition needs an Anthropic API key (not needed for LaTeX → SVG / PNG / PDF / .tex, or for Word file → LaTeX). Any one of:
 
 - **API key** in the "**…**" panel at the top right of the desktop / web UI (a red dot on the "…" button means no key is set yet)
 - Command: `mathtran config --api-key <YOUR_KEY>`
@@ -145,7 +146,7 @@ Besides the API key, the dialog behind the key icon has a **Recognition model** 
 2. **Click** an image on the left; its LaTeX shows on the right — edit it if needed
 3. Click **辨識** (Recognize) at the bottom left and pick a scope (see below)
 4. Click **精準** (Accurate) at the top right of the preview to see the real LaTeX typesetting (click **即時** (Live) to switch back)
-5. At the bottom right, tick the formats to export (SVG / PDF / LaTeX, multi-select), then pick a scope and click **匯出** (Export)
+5. At the bottom right, tick the formats to export (SVG / PNG / PDF / LaTeX, multi-select), then pick a scope and click **匯出** (Export)
 
 #### The LaTeX editor
 
@@ -187,7 +188,7 @@ Three **transparent-background** buttons sit on top of the preview, at its top r
 | Button | What it does |
 |---|---|
 | 即時 (Live) | Instant KaTeX preview while you type (works offline) |
-| 精準 (Accurate) | Real Tectonic output, identical to the exported SVG / PDF; click 即時 to switch back at any time — switching back and forth doesn't recompile |
+| 精準 (Accurate) | Real Tectonic output, identical to the exported SVG / PNG / PDF; click 即時 to switch back at any time — switching back and forth doesn't recompile |
 | 複製 LaTeX (Copy LaTeX) | Copies the current image's LaTeX source |
 
 - Editing the LaTeX or selecting another image returns to "Live" (the accurate preview needs a recompile, so it isn't done automatically)
@@ -203,6 +204,24 @@ Three **transparent-background** buttons sit on top of the preview, at its top r
 | Drag and drop | Drop files or a whole folder onto the window |
 
 > Images with identical content are added only once (judged by content, not file name).
+
+#### Adding Word files
+
+Add a **.docx** with "Add files" or by dragging it in, and MathTran extracts every **built-in Word equation** (Insert → Equation) in the document; **each equation becomes one item in the list**:
+
+| Item | Notes |
+|---|---|
+| How it is converted | The equation data inside the Word file (OMML) is read directly and converted to LaTeX, **entirely locally: no API key, no cost, and no recognition mistakes** |
+| Thumbnail | There is no picture, so the formula itself is drawn in the thumbnail slot; the small box at the top right shows the **text of the paragraph** the equation sits in, to help you tell them apart |
+| Badge | "Word equation"; a red "**Check it**" when the conversion is incomplete (hover for the reason) |
+| Edit, preview, export | Exactly as for images; exported files are named `document-01`, `document-02`, … |
+| Recognition and cache | Not needed and never done; not stored in the cache; "Recognize" skips them |
+| What is scanned | Body, text boxes, headers and footers, footnotes and comments; adding the same .docx twice is detected and skipped |
+
+> ⚠️ **Legacy equations (Equation 3.0 / MathType objects) cannot be converted directly.** They are skipped, with a note of how many. Take a screenshot of those and use image recognition instead.
+> ⚠️ Text typed as `sin x` that Word did not turn into a function becomes an italic `sinx`; let Word convert it to function format.
+
+Technical details: [Word equation conversion](https://github.com/codemee/mathtran/blob/main/docs/en/word-equations.md).
 
 #### Reading the image list
 
@@ -236,6 +255,7 @@ Use the slider above the list to change thumbnail size. Keyboard: arrow keys mov
   | Format | Content |
   |---|---|
   | SVG | Vector image, text converted to outlines, so it looks right on machines without the fonts |
+  | PNG | Raster image cropped tightly around the formula; **300 or 600 DPI** and a **white or transparent background** are selectable (transparent suits placing on a coloured background, but black text is hard to see in dark image viewers). The DPI is written into the file, so the size is right when pasted into Word |
   | PDF | A single page cropped tightly around the formula |
   | LaTeX (.tex) | A **complete, compilable document** (with `\documentclass` and the needed packages); needs no Tectonic; the header says to use XeLaTeX when the formula contains Chinese |
 
@@ -246,7 +266,7 @@ Use the slider above the list to change thumbnail size. Keyboard: arrow keys mov
   | Desktop window | A "choose folder" dialog; each file is named after the image (e.g. `quadratic.svg`, `quadratic.tex`); duplicates get `_2`, and existing files in the folder are never overwritten (`name (2)` instead) |
   | Browser | Downloaded as `mathtran-export-svg-pdf.zip` (the name follows the chosen formats) |
 
-  A failure on one image does not stop the batch (its `.tex` is still written); the reasons go into `errors.txt`. Your format choice is remembered.
+  A failure on one image does not stop the batch (its `.tex` is still written); the reasons go into `errors.txt`. Your format choice, PNG resolution and background are remembered. The PNG options sit below the export formats and are enabled only while PNG is ticked; a 600 DPI file has twice the pixel dimensions of a 300 DPI one.
 
 #### Recognition cache
 
@@ -285,9 +305,11 @@ The **status bar** at the bottom of the window shows what is happening:
 |---|---|
 | `mathtran --version` | Show the version (for example `MathTran 0.1.7`) |
 | `mathtran ocr IMAGE_OR_FOLDER… [--no-cache] [-j 3] [-r] [--json]` | Recognize images and print the LaTeX (cached results are reused). One image prints only the LaTeX; several images or a folder put a `% filename` line before each; `--json` prints JSON for scripts |
-| `mathtran render "E=mc^2" -o out.svg [-o out.tex …]` | LaTeX → SVG, PDF or `.tex` (the extension picks the format; repeat `-o` to write several at once) |
+| `mathtran render "E=mc^2" -o out.svg [-o out.tex …]` | LaTeX → SVG, PNG, PDF or `.tex` (the extension picks the format; repeat `-o` to write several at once) |
 | `mathtran convert image.png -o out.pdf` | Recognize and export in one step; `-o` can be repeated (`-o a.svg -o a.tex`) |
-| `mathtran convert IMAGE_OR_FOLDER… -o FOLDER/ [-f svg -f pdf -f tex]` | **Batch**: several images or a folder, written to the given folder (file name = image name; clashes get `_2`); `-f` picks the formats (default `svg`) |
+| `mathtran convert IMAGE_OR_FOLDER… -o FOLDER/ [-f svg -f png -f pdf -f tex]` | **Batch**: several images or a folder, written to the given folder (file name = image name; clashes get `_2`); `-f` picks the formats (default `svg`) |
+| `mathtran docx FILE.docx [--json] [-o FOLDER/ -f tex]` | Extract the equations in a Word file and convert them to LaTeX (**no API key needed**). Without `-o` it prints to the screen (`--json` prints JSON); with `-o` it writes one file per equation (`name-1.tex`, …; `-f` picks the formats, default `tex`) |
+| `--png-dpi 300\|600`, `--png-bg white\|transparent` | Resolution (default 300) and background (default white) when writing PNG; works with `render`, `convert` and `docx` |
 | `mathtran cache [--clear]` | Show the number of cached results and where they live; `--clear` empties it |
 | `mathtran config --api-key KEY` | Save the API key (stored under `~/.mathtran/`) |
 | `mathtran config --model ID` | Set the recognition model (default `claude-sonnet-5-5`; empty = default); the `MATHTRAN_MODEL` environment variable also works and takes priority |
@@ -306,6 +328,12 @@ mathtran convert formula.png -o formula.svg -o formula.tex
 # a whole folder (with subfolders) -> out/, SVG and PDF for each, 4 recognized at a time
 mathtran convert notes/ -r -o out/ -f svg -f pdf -j 4
 
+# 600 DPI PNG with a transparent background
+mathtran render "E=mc^2" -o e.png --png-dpi 600 --png-bg transparent
+
+# extract every equation in a Word file, one SVG each
+mathtran docx report.docx -o out/ -f svg
+
 # recognize a whole folder and save the result as JSON
 mathtran ocr notes/ --json > result.json
 
@@ -318,7 +346,7 @@ Rules for batch jobs:
 - A **folder** only contributes PNG / JPEG / WebP / GIF files; subfolders are skipped unless you add `-r`
 - **A failure does not stop the batch**: if one image fails to recognize or compile, the rest are still written, and the numbers of successes and failures are reported at the end; the exit code is 1 if anything failed
 - **With no API key** it stops right away instead of trying every image (images already in the cache need no API key)
-- When writing to a folder, `-o` must be a folder; only a single image can be written to an `.svg` / `.pdf` / `.tex` file
+- When writing to a folder, `-o` must be a folder; only a single image can be written to an `.svg` / `.png` / `.pdf` / `.tex` file
 
 ### Formula tips
 
@@ -343,6 +371,7 @@ Rules for batch jobs:
 ## Privacy
 
 - **For recognition, the image is uploaded to the Anthropic API.** Don't use it for content that must not leave your machine
+- **Equation conversion for Word files runs entirely on your machine**; the file is never uploaded anywhere
 - Preview and export run locally; nothing is uploaded
 - Your API key is stored only in `~/.mathtran/config.json` on your machine
 - The recognition cache (`~/.mathtran/cache.json`) holds LaTeX text only, never images

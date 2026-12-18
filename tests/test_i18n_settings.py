@@ -31,7 +31,7 @@ def test_settings_partial_update_keeps_others_and_api_key():
 def test_settings_validation_is_atomic():
     config.update_settings({"lang": "zh-TW"})
     for bad in ({"lang": "fr"}, {"theme": "blue"}, {"thumb": 5}, {"thumb": 9999}, {"thumb": True},
-                {"thumb": "170"}, {"formats": []}, {"formats": ["svg", "png"]}, {"formats": "svg"}, {"nope": 1}):
+                {"thumb": "170"}, {"formats": []}, {"formats": ["svg", "bmp"]}, {"formats": "svg"}, {"nope": 1}):
         with pytest.raises(ValueError):
             config.update_settings(bad)
     with pytest.raises(ValueError):                       # 一項不合法 → 整批不寫入
@@ -138,7 +138,7 @@ def test_http_error_details_are_localized():
     zh = c.post("/api/export/batch", json={"formats": ["svg"], "items": []}, headers={"X-Lang": "zh-TW"})
     assert zh.json()["detail"] == "沒有要匯出的項目"
     assert c.put("/api/cache/xyz", json={"latex": "x"}, headers={"X-Lang": "en"}).json()["detail"] == "Invalid hash format"
-    assert c.post("/api/export/png", json={"latex": "x"}, headers={"X-Lang": "en"}).json()["detail"] == "fmt must be svg, pdf or tex"
+    assert c.post("/api/export/bmp", json={"latex": "x"}, headers={"X-Lang": "en"}).json()["detail"] == "fmt must be svg, png, pdf or tex"
 
 
 def test_batch_errors_txt_and_tex_header_are_localized():

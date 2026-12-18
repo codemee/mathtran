@@ -201,7 +201,7 @@ def test_api_export_batch_all_fail_and_validation():
     r = c.post("/api/export/batch", json={"formats": ["pdf"], "items": [{"name": "a", "latex": ""}]})
     assert r.status_code == 400
     ok_item = [{"name": "a", "latex": "x"}]
-    assert c.post("/api/export/batch", json={"formats": ["png"], "items": ok_item}).status_code == 400
+    assert c.post("/api/export/batch", json={"formats": ["bmp"], "items": ok_item}).status_code == 400
     assert c.post("/api/export/batch", json={"formats": [], "items": ok_item}).status_code == 400
     assert c.post("/api/export/batch", json={"formats": ["svg"], "items": []}).status_code == 400
 
@@ -257,3 +257,74 @@ def test_batch_compile_failure_still_writes_tex():
     assert (r.headers["X-Ok-Count"], r.headers["X-Fail-Count"]) == ("1", "1")
     with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
         assert sorted(zf.namelist()) == ["bad.tex", "errors.txt"]
+
+
+def test_png_export_is_300_dpi():
+    """PNG：300 DPI（像素尺寸 = PDF 頁面點數 × 300/72）、白底不透明、寫入 DPI 中繼資料。"""
+    import io
+
+    import pymupdf
+    from PIL import Image
+
+    from mathtran.core import render
+
+    pdf = render.to_pdf(r"\frac{a}{b}")
+    png = render.pdf_to_png(pdf)
+    assert png.startswith(b"\x89PNG")
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        rect = doc[0].rect
+    im = Image.open(io.BytesIO(png))
+    assert abs(im.width - rect.width * 300 / 72) <= 1 and abs(im.height - rect.height * 300 / 72) <= 1
+    assert im.mode == "RGB" and im.getpixel((0, 0)) == (255, 255, 255)
+    assert all(round(d) == 300 for d in im.info["dpi"])
+
+
+def test_png_in_batch_and_single_export_api():
+    files, err = batch.render_formats(r"x^2", ["png", "svg", "tex"])
+    assert err is None and set(files) == {"png", "svg", "tex"} and files["png"].startswith(b"\x89PNG")
+    r = c.post("/api/export/png", json={"latex": r"x^2"})
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.content.startswith(b"\x89PNG")
+    z = c.post("/api/export/batch", json={"formats": ["png"], "items": [{"name": "eq", "latex": "x^2"}]})
+    assert z.status_code == 200 and z.headers["X-Ok-Count"] == "1"
+    with zipfile.ZipFile(io.BytesIO(z.content)) as zf:
+        assert zf.namelist() == ["eq.png"]
+
+
+def test_png_options_600dpi_and_transparent():
+    import io
+
+    from PIL import Image
+
+    from mathtran.core import render
+
+    pdf = render.to_pdf("x^2")
+    a = Image.open(io.BytesIO(render.pdf_to_png(pdf, 300)))
+    b = Image.open(io.BytesIO(render.pdf_to_png(pdf, 600, transparent=True)))
+    assert abs(b.width - a.width * 2) <= 2 and all(round(d) == 600 for d in b.info["dpi"])
+    assert b.mode == "RGBA" and b.getpixel((0, 0))[3] == 0                      # 角落是透明的
+    assert b.getchannel("A").getextrema()[1] > 200                                   # 公式本身不透明
+
+
+def test_png_options_via_api_and_validation():
+    import io
+
+    from PIL import Image
+
+    r = c.post("/api/export/png", json={"latex": "x", "png_dpi": 600, "png_bg": "transparent"})
+    im = Image.open(io.BytesIO(r.content))
+    assert im.mode == "RGBA" and round(im.info["dpi"][0]) == 600
+    assert c.post("/api/export/png", json={"latex": "x", "png_dpi": 150}).status_code == 400
+    assert c.post("/api/export/svg", json={"latex": "x", "png_bg": "red"}).status_code == 400
+    bad = c.post("/api/export/batch", json={"formats": ["png"], "png_dpi": 72, "items": [{"name": "a", "latex": "x"}]})
+    assert bad.status_code == 400
+    ok = c.post("/api/export/batch", json={"formats": ["png"], "png_dpi": 600, "png_bg": "transparent",
+                                           "items": [{"name": "a", "latex": "x"}]})
+    with zipfile.ZipFile(io.BytesIO(ok.content)) as zf:
+        assert Image.open(io.BytesIO(zf.read("a.png"))).mode == "RGBA"
+
+
+def test_png_settings_persist_and_validate():
+    s = c.put("/api/settings", json={"png_dpi": 600, "png_bg": "transparent"}).json()
+    assert s["png_dpi"] == 600 and s["png_bg"] == "transparent"
+    assert c.put("/api/settings", json={"png_dpi": 150}).status_code == 400
+    assert c.put("/api/settings", json={"png_bg": "red"}).status_code == 400

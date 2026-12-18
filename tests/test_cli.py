@@ -63,7 +63,7 @@ def test_render_several_outputs_and_stdin(tmp_path):
 
 
 def test_render_bad_extension(tmp_path):
-    r = runner.invoke(app, ["render", "x", "-o", str(tmp_path / "a.png")])
+    r = runner.invoke(app, ["render", "x", "-o", str(tmp_path / "a.bmp")])
     assert r.exit_code == 2
 
 
@@ -160,6 +160,18 @@ def test_batch_helpers(tmp_path):
     assert [p.name for p in batch.collect_images([tmp_path])] == ["a.PNG"]
     assert len(batch.collect_images([tmp_path, tmp_path / "a.PNG"])) == 1           # 重複的只留一個
     with pytest.raises(ValueError):
-        batch.clean_formats(["svg", "png"])
+        batch.clean_formats(["svg", "bmp"])
     files, err = batch.render_formats("x^2", ["tex"])
     assert err is None and list(files) == ["tex"]
+
+
+def test_cli_png_options(tmp_path):
+    from PIL import Image
+
+    out = tmp_path / "a.png"
+    r = runner.invoke(app, ["render", "x^2", "-o", str(out), "--png-dpi", "600", "--png-bg", "transparent"])
+    assert r.exit_code == 0
+    im = Image.open(out)
+    assert im.mode == "RGBA" and round(im.info["dpi"][0]) == 600
+    assert runner.invoke(app, ["render", "x", "-o", str(out), "--png-dpi", "150"]).exit_code == 2
+    assert runner.invoke(app, ["render", "x", "-o", str(out), "--png-bg", "red"]).exit_code == 2

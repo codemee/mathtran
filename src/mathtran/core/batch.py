@@ -11,7 +11,7 @@ from pathlib import Path
 from . import render
 from .i18n import tr
 
-FORMATS = ("svg", "pdf", "tex")
+FORMATS = ("svg", "png", "pdf", "tex")
 
 _ILLEGAL = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _IMAGE_EXT = re.compile(r"\.(png|jpe?g|webp|gif|bmp)$", re.I)
@@ -49,20 +49,22 @@ def clean_formats(formats: list[str]) -> list[str]:
     """去重、保留順序；空的或有不認得的格式就丟 ValueError。"""
     formats = [f for f in dict.fromkeys(formats)]
     if not formats or any(f not in FORMATS for f in formats):
-        raise ValueError("formats 必須是 svg / pdf / tex 的非空組合")
+        raise ValueError("formats 必須是 svg / png / pdf / tex 的非空組合")
     return formats
 
 
-def render_formats(latex: str, formats: list[str]) -> tuple[dict[str, bytes], render.RenderError | None]:
+def render_formats(
+    latex: str, formats: list[str], png_dpi: int = render.PNG_DPI, png_transparent: bool = False
+) -> tuple[dict[str, bytes], render.RenderError | None]:
     """把一個公式輸出成多種格式：回傳 ({副檔名: 內容}, 編譯錯誤)。
 
-    每個公式最多編譯一次（svg 與 pdf 共用同一份 PDF）。純 tex 不需要 tectonic；
+    每個公式最多編譯一次（svg、png 與 pdf 共用同一份 PDF）。純 tex 不需要 tectonic；
     編譯失敗時已經產生的 tex 仍然保留，錯誤另外回傳。
     """
     files: dict[str, bytes] = {}
     if "tex" in formats:
         files["tex"] = render.to_tex(latex).encode("utf-8")
-    if "pdf" in formats or "svg" in formats:
+    if {"pdf", "svg", "png"} & set(formats):
         try:
             pdf = render.to_pdf(latex)
         except render.RenderError as e:
@@ -71,11 +73,15 @@ def render_formats(latex: str, formats: list[str]) -> tuple[dict[str, bytes], re
             files["pdf"] = pdf
         if "svg" in formats:
             files["svg"] = render.pdf_to_svg(pdf).encode("utf-8")
+        if "png" in formats:
+            files["png"] = render.pdf_to_png(pdf, png_dpi, png_transparent)
     return files, None
 
 
-def export_zip(items: list[dict], formats: list[str]) -> BatchResult:
-    """items: [{"name": 圖檔名, "latex": LaTeX}]；formats: svg / pdf / tex 的任意組合。
+def export_zip(
+    items: list[dict], formats: list[str], png_dpi: int = render.PNG_DPI, png_transparent: bool = False
+) -> BatchResult:
+    """items: [{"name": 圖檔名, "latex": LaTeX}]；formats: svg / png / pdf / tex 的任意組合。
 
     個別失敗不會中斷整批：失敗原因寫進 zip 內的 errors.txt。
     """
@@ -89,7 +95,7 @@ def export_zip(items: list[dict], formats: list[str]) -> BatchResult:
             if not latex:
                 errors.append(tr("empty_skipped", name=stem))
                 continue
-            files, err = render_formats(latex, formats)
+            files, err = render_formats(latex, formats, png_dpi, png_transparent)
             for ext, data in files.items():
                 zf.writestr(f"{stem}.{ext}", data)
                 ok += 1

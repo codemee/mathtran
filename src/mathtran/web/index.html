@@ -142,6 +142,8 @@
   .item.sel { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) }
   .item .imgbox { flex:1; min-height:0; background:#fff; position:relative }
   .item img.thumb { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; padding:6px }
+  .item .imgbox.eq { display:flex; align-items:center; justify-content:center; overflow:hidden; color:#222; font-size:15px; padding:6px }
+  .item .imgbox.eq .katex-display { margin:0 }
   .item .nm { flex:none; height:28px; line-height:27px; padding:0 10px; font-size:12px; color:var(--muted);
               white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-top:1px solid var(--line); background:var(--card) }
   .item.sel .nm { color:var(--fg) }
@@ -161,6 +163,7 @@
   /* 右側 */
   #orig { min-height:60px; max-height:150px; display:flex; align-items:center; justify-content:center; background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden }
   #orig img { max-width:100%; max-height:148px; object-fit:contain }
+  #orig .ctx { color:#222; font-size:13px; padding:10px 14px; overflow:auto; max-height:146px; text-align:center }
   #orig:empty { background:var(--bg) }   /* 還沒有圖片時不要一塊白色（深色配色下很突兀）；有圖片時才是白底 */
   #orig:empty::before { content:attr(data-empty); color:var(--muted); font-size:13px }
   textarea { width:100%; min-height:100px; font:14px/1.4 ui-monospace,Consolas,monospace; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px; resize:vertical }
@@ -254,7 +257,7 @@
       <button class="secondary" id="addFolder" data-i18n="add_folder">＋ 加入資料夾</button>
       <span class="hint" data-i18n="add_hint">也可貼上 (Ctrl+V) 或把檔案 / 資料夾拖進視窗</span>
     </div>
-    <input type="file" id="fileIn" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+    <input type="file" id="fileIn" accept="image/png,image/jpeg,image/webp,image/gif,.docx" multiple hidden>
     <input type="file" id="folderIn" webkitdirectory hidden>
     <div class="row">
       <label class="chk"><input type="checkbox" id="checkAll"> <span data-i18n="check_all">全選</span></label>
@@ -302,9 +305,15 @@
       <span class="lbl" data-i18n="fmt_label">匯出格式：</span>
       <span class="fmts">
         <label class="chk"><input type="checkbox" class="fmt" value="svg" checked> SVG</label>
+        <label class="chk"><input type="checkbox" class="fmt" value="png"> PNG</label>
         <label class="chk"><input type="checkbox" class="fmt" value="pdf"> PDF</label>
         <label class="chk"><input type="checkbox" class="fmt" value="tex"> LaTeX (.tex)</label>
       </span>
+    </div>
+    <div class="row" id="pngOpts">
+      <span class="lbl" data-i18n="png_label">PNG 選項：</span>
+      <select id="pngDpi" aria-label="PNG DPI"><option value="300">300 DPI</option><option value="600">600 DPI</option></select>
+      <select id="pngBg" aria-label="PNG background"><option value="white" data-i18n="png_white">白色背景</option><option value="transparent" data-i18n="png_transp">透明背景</option></select>
     </div>
     <div class="row">
       <span class="lbl" data-i18n="exp_label">匯出：</span>
@@ -342,6 +351,7 @@
 const $ = id => document.getElementById(id);
 const ALLOWED_TYPE = /^image\/(png|jpeg|webp|gif)$/;
 const ALLOWED_EXT = /\.(png|jpe?g|webp|gif)$/i;
+const DOCX_EXT = /\.docx$/i;
 const CONCURRENCY = 3;
 
 // ====================== 多語系（繁體中文 / English） ======================
@@ -351,7 +361,7 @@ const I18N = {
     step1: "圖片清單", step2: "辨識結果", step3: "預覽",
     count: "（共 {n} 張，已勾選 {m} 張）",
     add_files: "＋ 加入檔案", add_folder: "＋ 加入資料夾",
-    add_hint: "也可貼上 (Ctrl+V) 或把檔案 / 資料夾拖進視窗",
+    add_hint: "也可貼上 (Ctrl+V) 或把圖片 / Word 檔 / 資料夾拖進視窗",
     check_all: "全選", remove_checked: "移除勾選", clear_all: "清空", thumb: "縮圖",
     list_aria: "圖片清單", ocr_label: "辨識：", exp_label: "匯出：", fmt_label: "匯出格式：",
     b_sel: "目前檢視", b_chk: "勾選的 ({n})", b_all: "全部 ({n})", stop: "停止",
@@ -365,10 +375,19 @@ const I18N = {
     pv_live: "即時", pv_live_title: "即時預覽（KaTeX，離線）",
     pv_acc: "精準", pv_acc_title: "用真正的 LaTeX 編譯出來的結果", pv_acc_alt: "精準預覽",
     pv_copy: "複製 LaTeX", pv_copy_title: "複製 LaTeX 原始碼",
-    exp_hint: "格式可複選。多個檔案會一起匯出：桌面版讓你選資料夾，瀏覽器版下載成 zip。.tex 是完整、可自行編譯的文件。",
-    empty_list: "把圖片貼上、拖曳進來，或按上方「加入檔案 / 資料夾」",
+    png_label: "PNG 選項：", png_white: "白色背景", png_transp: "透明背景",
+    exp_hint: "格式可複選。多個檔案會一起匯出：桌面版讓你選資料夾，瀏覽器版下載成 zip。.tex 是完整、可自行編譯的文件；PNG 可選 300 / 600 DPI、白色或透明背景。",
+    empty_list: "把圖片或 Word 檔（.docx）貼上、拖曳進來，或按上方「加入檔案 / 資料夾」",
     row_chk_title: "勾選（批次辨識 / 匯出用）",
     bd_run: "辨識中…", bd_queued: "等待中", bd_err: "失敗", bd_edit: "已修改", bd_cache: "已快取", bd_ok: "已辨識", bd_idle: "未辨識",
+    bd_word: "Word 方程式", bd_word_warn: "請檢查",
+    docx_ctx_none: "（Word 檔中的獨立方程式，沒有同段文字）",
+    m_docx_added: "已從 {name} 取出 {n} 條方程式（本機轉換，不使用 API）",
+    m_docx_none: "{name} 裡沒有 Word 內建方程式",
+    m_docx_dup: "{name} 已經加入過了",
+    m_docx_ole: "；另有 {n} 個舊版方程式（Equation / MathType 物件）無法直接轉換，已略過",
+    m_docx_warn: "；其中 {n} 條轉換不完整（標示「請檢查」）",
+    m_docx_fail: "無法讀取 Word 檔 {name}：{err}",
     ready: "就緒",
     h_key_ok: "API key ✓", h_key_bad: "⚠ 未設定 API key", h_tec_ok: "tectonic ✓", h_tec_bad: "⚠ 找不到 tectonic", h_model: "模型：{model}", h_model_tip: "目前辨識用的模型（按右上角的鑰匙圖示可更換）",
     scope_sel: "目前檢視的圖片", scope_chk: "勾選的圖片", scope_all: "目前所有圖片",
@@ -426,7 +445,7 @@ const I18N = {
     step1: "Images", step2: "Result", step3: "Preview",
     count: "({n} total, {m} checked)",
     add_files: "＋ Add files", add_folder: "＋ Add folder",
-    add_hint: "You can also paste (Ctrl+V) or drag files / folders into the window",
+    add_hint: "You can also paste (Ctrl+V) or drag images / Word files / folders into the window",
     check_all: "Select all", remove_checked: "Remove checked", clear_all: "Clear list", thumb: "Size",
     list_aria: "Image list", ocr_label: "Recognize:", exp_label: "Export:", fmt_label: "Export formats:",
     b_sel: "Current", b_chk: "Checked ({n})", b_all: "All ({n})", stop: "Stop",
@@ -440,10 +459,19 @@ const I18N = {
     pv_live: "Live", pv_live_title: "Live preview (KaTeX, works offline)",
     pv_acc: "Accurate", pv_acc_title: "Result compiled by real LaTeX", pv_acc_alt: "Accurate preview",
     pv_copy: "Copy LaTeX", pv_copy_title: "Copy the LaTeX source",
-    exp_hint: "Formats can be combined. Several files are exported together: the desktop app lets you pick a folder, the browser version downloads a zip. A .tex file is a complete document you can compile yourself.",
-    empty_list: "Paste or drag images here, or use “Add files / folder” above",
+    png_label: "PNG options:", png_white: "White background", png_transp: "Transparent background",
+    exp_hint: "Formats can be combined. Several files are exported together: the desktop app lets you pick a folder, the browser version downloads a zip. A .tex file is a complete document you can compile yourself; PNG can be 300 / 600 DPI on a white or transparent background.",
+    empty_list: "Paste or drag images or Word files (.docx) here, or use “Add files / folder” above",
     row_chk_title: "Check (for batch recognition / export)",
     bd_run: "Recognizing…", bd_queued: "Queued", bd_err: "Failed", bd_edit: "Edited", bd_cache: "Cached", bd_ok: "Recognized", bd_idle: "Not recognized",
+    bd_word: "Word equation", bd_word_warn: "Check it",
+    docx_ctx_none: "(A display equation in the Word file, with no text in its paragraph)",
+    m_docx_added: "Extracted {n} equation(s) from {name} (converted locally, no API)",
+    m_docx_none: "No built-in Word equations in {name}",
+    m_docx_dup: "{name} was already added",
+    m_docx_ole: "; {n} legacy equation(s) (Equation / MathType objects) cannot be converted directly and were skipped",
+    m_docx_warn: "; {n} converted incompletely (marked “Check it”)",
+    m_docx_fail: "Cannot read Word file {name}: {err}",
     ready: "Ready",
     h_key_ok: "API key ✓", h_key_bad: "⚠ No API key", h_tec_ok: "tectonic ✓", h_tec_bad: "⚠ tectonic not found", h_model: "Model: {model}", h_model_tip: "Model used for recognition (change it with the key icon at the top right)",
     scope_sel: "Current", scope_chk: "Checked", scope_all: "All",
@@ -510,7 +538,7 @@ const I18N = {
     th_system: "follow system", th_light: "light (RX-78-2)", th_dark: "dark (Evangelion)",
   },
 };
-const DEFAULTS = { lang: "system", theme: "system", thumb: 170, formats: ["svg"] };
+const DEFAULTS = { lang: "system", theme: "system", thumb: 170, formats: ["svg"], png_dpi: 300, png_bg: "white" };
 const LANG_CYCLE = ["system", "zh-TW", "en"], THEME_CYCLE = ["system", "light", "dark"];
 let LANG = "zh-TW";
 function resolveLang(pref) {   // 「跟隨系統」：中文系統 → 繁體中文，其他 → English
@@ -532,6 +560,7 @@ const S = { items: [], sel: null, nextId: 1, pasteN: 0, busy: false, cancel: fal
 const hasResult = it => it.latex != null && it.latex.trim() !== "";
 const cur = () => S.items.find(i => i.id === S.sel) || null;
 const checked = () => S.items.filter(i => i.checked);
+const imageItems = () => S.items.filter(i => i.kind !== "docx");   // 有圖片、會進辨識快取的項目
 
 // ---------- 狀態列 ----------
 // setStatus：原樣顯示（伺服器回來的錯誤、拼接好的訊息）；status：用語言表，切換語言時會重新翻譯
@@ -684,6 +713,7 @@ function renderPreview() {
 const BADGE = { running: ["bd_run", "run"], queued: ["bd_queued", "idle"], error: ["bd_err", "err"] };
 function badgeOf(it) {
   if (BADGE[it.state]) return BADGE[it.state];
+  if (it.kind === "docx" && !it.edited) return it.warnings.length ? ["bd_word_warn", "err"] : ["bd_word", "cache"];
   if (hasResult(it)) return it.edited ? ["bd_edit", "edit"] : it.fromCache ? ["bd_cache", "cache"] : ["bd_ok", "ok"];
   return ["bd_idle", "idle"];
 }
@@ -692,6 +722,7 @@ function makeBadge(it) {
   const b = document.createElement("span");
   b.className = "badge b-" + kind; b.textContent = t(key);
   if (it.state === "error" && it.error) b.title = it.error;
+  else if (it.kind === "docx" && it.warnings.length) b.title = it.warnings.join(", ");
   return b;
 }
 // 說明列只顯示檔名（完整路徑在滑鼠提示裡）；太長時用「中間省略」，這樣檔名結尾的差異（如 …Equation3）還看得到
@@ -720,8 +751,14 @@ function renderList() {
       const row = document.createElement("div");
       row.className = "item" + (it.id === S.sel ? " sel" : ""); row.dataset.id = it.id; row.title = it.name;
       const box = document.createElement("div"); box.className = "imgbox";
-      const img = document.createElement("img"); img.className = "thumb"; img.src = it.url; img.alt = it.name;
-      box.append(img);
+      if (it.kind === "docx") {   // Word 方程式沒有圖片：縮圖位置用 KaTeX 畫公式
+        box.classList.add("eq");
+        try { katex.render((it.latex || "\\;").replace(CJK_RUN, "\\text{$&}"), box, { displayMode: true, throwOnError: false, strict: "ignore" }); }
+        catch (e) { box.textContent = it.latex; }
+      } else {
+        const img = document.createElement("img"); img.className = "thumb"; img.src = it.url; img.alt = it.name;
+        box.append(img);
+      }
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.checked; cb.className = "rowchk";
       cb.title = t("row_chk_title");
       const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = shorten(baseName(it.name), maxChars);
@@ -848,7 +885,10 @@ function syncRight() {
   $("curName").textContent = it ? it.name : "";
   const bs = $("curBadge"); bs.replaceChildren(...(it ? [makeBadge(it)] : []));
   const orig = $("orig");
-  if (it) { const img = document.createElement("img"); img.src = it.url; img.alt = it.name; orig.replaceChildren(img); }
+  if (it && it.kind === "docx") {   // Word 方程式：顯示它所在段落的文字，方便辨認是哪一條
+    const d = document.createElement("div"); d.className = "ctx"; d.textContent = it.context || t("docx_ctx_none");
+    orig.replaceChildren(d);
+  } else if (it) { const img = document.createElement("img"); img.src = it.url; img.alt = it.name; orig.replaceChildren(img); }
   else orig.replaceChildren();
   renderPreview();
   updateCounts();
@@ -867,7 +907,7 @@ function schedulePersist(it) {
 }
 function persistNow(it) {
   clearTimeout(persistTimers.get(it.id)); persistTimers.delete(it.id);
-  if (!hasResult(it)) return;
+  if (!hasResult(it) || !it.hash) return;   // Word 方程式沒有圖片雜湊，也不進快取
   apiFetch("/api/cache/" + it.hash, { method: "PUT", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ latex: it.latex }) }).catch(() => {});
 }
@@ -969,7 +1009,36 @@ async function sha256(blob) {
 }
 const byName = (a, b) => a.name.localeCompare(b.name, "zh-Hant", { numeric: true });
 
+// Word 檔：上傳到本機伺服器取出內建方程式（OMML → LaTeX），每條方程式成為清單中的一項（沒有圖片，不用 OCR）
+async function addDocx(file, name) {
+  const docHash = await sha256(file);
+  if (S.items.some(i => i.docHash === docHash)) { setStatus(t("m_docx_dup", { name: baseName(name) }), ""); return; }
+  status("m_reading", { n: 1 });
+  let j;
+  try {
+    const fd = new FormData(); fd.append("file", file, "doc.docx");
+    j = await (await check(await apiFetch("/api/docx", { method: "POST", body: fd }))).json();
+  } catch (e) { setStatus(t("m_docx_fail", { name: baseName(name), err: e.message }), "err"); return; }
+  const base = baseName(name), stem = stemOf(base.replace(DOCX_EXT, "")) || "doc";
+  const width = String(j.equations.length).length;
+  const fresh = j.equations.map((q, i) => ({
+    id: S.nextId++, kind: "docx", name: `${base} #${i + 1}`, stem: `${stem}-${String(i + 1).padStart(width, "0")}`,
+    docHash, context: q.context, warnings: q.warnings, display: q.display,
+    url: null, file: null, hash: null, latex: q.latex, base: q.latex, edited: false, fromCache: false,
+    state: "idle", error: null, checked: false,
+  }));
+  S.items.push(...fresh);
+  if (fresh.length && !cur()) S.sel = fresh[0].id;
+  renderList(); syncRight();
+  if (!fresh.length) { setStatus(t("m_docx_none", { name: base }) + (j.ole_count ? t("m_docx_ole", { n: j.ole_count }) : ""), j.ole_count ? "err" : ""); return; }
+  const warnN = fresh.filter(f => f.warnings.length).length;
+  setStatus(t("m_docx_added", { name: base, n: fresh.length }) + (warnN ? t("m_docx_warn", { n: warnN }) : "")
+    + (j.ole_count ? t("m_docx_ole", { n: j.ole_count }) : ""), warnN || j.ole_count ? "err" : "ok");
+}
+
 async function addFiles(entries, { sort = true } = {}) {
+  for (const d of entries.filter(e => DOCX_EXT.test(e.name))) await addDocx(d.file, d.name);
+  entries = entries.filter(e => !DOCX_EXT.test(e.name));
   const imgs = entries.filter(e => ALLOWED_TYPE.test(e.file.type) || ALLOWED_EXT.test(e.name));
   if (!imgs.length) { if (entries.length) errKey("m_no_images"); return; }
   status("m_reading", { n: imgs.length });
@@ -1097,7 +1166,8 @@ async function runOcr(list, scopeKey) {
   if (!list.length) { errKey("m_ocr_empty", { scope }); return; }
   flushPersist();
   const force = $("force").checked;
-  const todo = force ? list : list.filter(it => !hasResult(it));
+  const cand = list.filter(it => it.kind !== "docx");   // Word 方程式已經轉換好了，不需要（也不能）辨識
+  const todo = force ? cand : cand.filter(it => !hasResult(it));
   const skipped = list.length - todo.length;
   if (!todo.length) { status("m_ocr_all_done", { scope, n: list.length }, "ok"); return; }
   const editedN = force ? todo.filter(it => it.edited).length : 0;
@@ -1144,9 +1214,10 @@ $("ocrChk").onclick = () => runOcr(checked(), "scope_chk");
 $("ocrAll").onclick = () => runOcr([...S.items], "scope_all");
 
 // ====================== 預覽 / 複製 ======================
+const pngOpts = () => ({ png_dpi: +$("pngDpi").value, png_bg: $("pngBg").value });
 async function exportOne(fmt, latex) {
   const r = await check(await apiFetch("/api/export/" + fmt, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ latex }) }));
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ latex, ...pngOpts() }) }));
   return r.blob();
 }
 // 預覽區右上角：即時 / 精準 切換（可來回切換），以及複製
@@ -1190,13 +1261,18 @@ async function saveSingle(blob, name) {
   status("m_downloaded", { name }, "ok");
 }
 // 匯出格式：核取方塊，可複選（至少要留一個）；選擇存在伺服器端的設定檔
-const FMT_LABEL = { svg: "SVG", pdf: "PDF", tex: ".tex" };
+const FMT_LABEL = { svg: "SVG", png: "PNG", pdf: "PDF", tex: ".tex" };
 const fmtBoxes = [...document.querySelectorAll(".fmt")];
 const selectedFormats = () => fmtBoxes.filter(b => b.checked).map(b => b.value);
 fmtBoxes.forEach(b => b.addEventListener("change", () => {
   if (!selectedFormats().length) { b.checked = true; status("m_fmt_min"); return; }
   saveSettings({ formats: selectedFormats() });
+  syncPngOpts();
 }));
+// PNG 解析度 / 背景：只有勾選 PNG 時才有意義；選擇存在伺服器端的設定檔
+const syncPngOpts = () => { $("pngDpi").disabled = $("pngBg").disabled = !selectedFormats().includes("png"); };
+$("pngDpi").onchange = () => saveSettings({ png_dpi: +$("pngDpi").value });
+$("pngBg").onchange = () => saveSettings({ png_bg: $("pngBg").value });
 
 async function runExport(list, scopeKey) {
   const scope = t(scopeKey);
@@ -1209,12 +1285,12 @@ async function runExport(list, scopeKey) {
   try {
     const skipNote = skipped ? t("n_skip_unrec", { n: skipped }) : "";
     if (ready.length === 1 && fmts.length === 1) {   // 只有 1 個檔案：直接另存新檔 / 下載
-      await saveSingle(await exportOne(fmts[0], ready[0].latex), stemOf(ready[0].name) + "." + fmts[0]);
+      await saveSingle(await exportOne(fmts[0], ready[0].latex), (ready[0].stem || stemOf(ready[0].name)) + "." + fmts[0]);
       if (skipped) setStatus($("msg").textContent + skipNote, $("msg").className);
       return;
     }
     const r = await check(await apiFetch("/api/export/batch", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ formats: fmts, items: ready.map(it => ({ name: it.name, latex: it.latex })) }) }));
+      body: JSON.stringify({ ...pngOpts(), formats: fmts, items: ready.map(it => ({ name: it.stem || it.name, latex: it.latex })) }) }));
     const ok = +r.headers.get("X-Ok-Count"), fail = +r.headers.get("X-Fail-Count");
     const blob = await r.blob();
     const failNote = fail ? t("n_fail_see", { n: fail }) : "";
@@ -1244,8 +1320,9 @@ async function refreshCacheInfo() {
   const path = document.createElement("code"); path.textContent = s.path;
   $("cacheInfo").append(line, path);
   $("cacheClearAll").disabled = S.busy || s.count === 0;
-  $("cacheClearList").textContent = t("cd_clear_list", { n: S.items.length });
-  $("cacheClearList").disabled = S.busy || S.items.length === 0;
+  const imgN = imageItems().length;   // Word 方程式不進快取
+  $("cacheClearList").textContent = t("cd_clear_list", { n: imgN });
+  $("cacheClearList").disabled = S.busy || imgN === 0;
   return s;
 }
 $("cacheBtn").onclick = async () => {
@@ -1265,7 +1342,7 @@ function resetResults(list) {
 async function clearCache(scope) {
   if (S.busy) { errKey("m_busy_no_clear"); return; }
   flushPersist();
-  const list = [...S.items];
+  const list = imageItems();
   const editedInList = list.filter(i => i.edited).length;
   const s = await (await apiFetch("/api/cache")).json();
   const msg = scope === "all"
@@ -1347,6 +1424,7 @@ async function health() {
   applyTheme();
   $("thumbSize").value = S.settings.thumb; applyThumb(S.settings.thumb);
   fmtBoxes.forEach(b => { b.checked = S.settings.formats.includes(b.value); });
+  $("pngDpi").value = S.settings.png_dpi; $("pngBg").value = S.settings.png_bg; syncPngOpts();
   applyStatic(); renderToolbar(); renderList(); syncRight();
   status("ready");
   health();

@@ -1,4 +1,4 @@
-"""MathTran：圖片中的數學公式 → LaTeX → 預覽 → 匯出 SVG / PDF / .tex。"""
+"""MathTran：圖片或 Word 檔中的數學公式 → LaTeX → 預覽 → 匯出 SVG / PNG / PDF / .tex。"""
 
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _installed_version
