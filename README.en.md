@@ -74,6 +74,19 @@ Steps:
    Update later with `uv tool upgrade mathtran`
 3. Launch: `mathtran gui` (or `mathtran serve` to use it in a browser)
 
+### Linux desktop app (`mathtran gui`)
+
+On Linux the desktop window uses the system's GTK + WebKitGTK, so it needs extra system and Python packages (not needed for the command line or `mathtran serve`):
+
+| Step | Command (Debian / Ubuntu) |
+|---|---|
+| ① System packages | `sudo apt install libcairo2-dev libgirepository-2.0-dev gir1.2-webkit2-4.1` |
+| ② MathTran with GTK support | `uv tool install "mathtran[gtk]"` (already installed: add `--reinstall`) |
+
+- If something is missing, `mathtran gui` shows a message window listing what is missing and the commands to install it ("Copy commands" button)
+- ① must come from apt: PyGObject has to use the same libraries as the system's GTK and WebKitGTK; Homebrew's versions are not compatible
+- On other distributions, install the matching cairo, gobject-introspection and WebKitGTK development packages
+
 ### Setting the API key
 
 Image recognition needs an Anthropic API key (not needed for LaTeX → SVG / PNG / PDF / .tex, or for Word file → LaTeX). Any one of:
@@ -359,7 +372,8 @@ Rules for batch jobs:
 | Symptom | Cause and fix |
 |---|---|
 | Status bar shows "⚠ 未設定 API key" | Set the key (Installation, step 3) |
-| Status bar shows "⚠ 找不到 tectonic" | Run `scoop install tectonic` (or `brew install tectonic`) and restart MathTran |
+| A "Tectonic not found" window appears at startup, or the status bar shows "⚠ tectonic not found" | Install it with the command in the window (Windows: `scoop install tectonic`; macOS / Linux: `brew install tectonic`) and restart MathTran. Click the status-bar warning to reopen the help |
+| On Linux, `mathtran gui` shows "required packages missing" | Install with the commands in the window; see [Linux desktop app](#linux-desktop-app-mathtran-gui), or use `mathtran serve` for now |
 | First export takes very long | Tectonic is downloading packages; stay online and wait |
 | CJK font not found | Install the font, or set `MATHTRAN_CJK_FONT` to a font name on your system |
 | The Windows package shows "Unhandled exception in script" right away, with `Failed to resolve Python.Runtime.Loader.Initialize …` | This affects **only the 0.1.0 Windows package** (files extracted from a browser-downloaded ZIP carry the "downloaded from the Internet" mark, so .NET refuses to load a component); **fixed since 0.1.1**. Workaround for 0.1.0: unblock every file — in PowerShell run `Get-ChildItem -Recurse <extracted folder> \| Unblock-File`, or right-click the ZIP → Properties → tick "Unblock" and **extract again** |

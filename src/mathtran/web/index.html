@@ -346,6 +346,16 @@
     <div class="row" style="margin-top:10px"><button id="keySave" value="ok" data-i18n="kd_save">儲存</button><button class="secondary" value="cancel" data-i18n="kd_cancel">取消</button></div>
   </form>
 </dialog>
+<dialog id="depDlg">
+  <h3 style="margin:0 0 8px" data-i18n="dd_tec_title">找不到 Tectonic</h3>
+  <p style="max-width:460px;margin:0 0 10px" data-i18n="dd_tec_text"></p>
+  <pre id="depCmd" style="margin:0;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;user-select:text;white-space:pre-wrap"></pre>
+  <p class="hint" style="max-width:460px;margin:8px 0 0" data-i18n-html="dd_tec_hint"></p>
+  <div class="row" style="margin-top:12px">
+    <button id="depCopy" data-i18n="dd_copy">複製指令</button>
+    <button class="secondary" id="depClose" autofocus data-i18n="cd_close">關閉</button>
+  </div>
+</dialog>
 <script src="/vendor/katex.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -396,6 +406,12 @@ const I18N = {
     m_reading: "讀取 {n} 張圖片…",
     m_added: "已加入 {n} 張", m_added_cached: "{n} 張直接取自快取", m_added_dup: "{n} 張重複已略過",
     m_drop_fail: "讀取拖曳內容失敗：{err}",
+    m_drop_none: "拖曳的內容裡沒有圖片或 Word 檔", m_reading_drop: "讀取拖曳的檔案…", m_fetching: "下載拖曳的圖片…",
+    m_fetch_fail: "無法下載圖片（{err}）",
+    dd_tec_title: "找不到 Tectonic",
+    dd_tec_text: "匯出 SVG / PNG / PDF 與「精準」預覽需要 Tectonic 編譯 LaTeX（辨識、即時預覽、匯出 .tex 不受影響）。請在終端機執行下列指令安裝，裝好後重新啟動 MathTran：",
+    dd_tec_hint: "其他安裝方式見 <a href=\"https://tectonic-typesetting.github.io/\" target=\"_blank\" rel=\"noopener\">Tectonic 官網</a>。之後可按右下角的「⚠ 找不到 tectonic」再次開啟這個說明。",
+    dd_copy: "複製指令", dd_copied: "已複製",
     m_removed: "已從清單移除 {n} 張（辨識結果仍保留在快取，重新加入會直接帶出）",
     m_ocr_empty: "沒有可辨識的圖片（{scope}為空）",
     m_ocr_all_done: "{scope} {n} 張都已有辨識結果，不需重複辨識（要重新辨識請勾選「忽略快取」）",
@@ -482,6 +498,12 @@ const I18N = {
     m_added_cached: "{n} loaded from the cache",
     m_added_dup: "{n} duplicates skipped", m_added_dup_one: "1 duplicate skipped",
     m_drop_fail: "Couldn't read the dropped items: {err}",
+    m_drop_none: "No images or Word files in what was dropped", m_reading_drop: "Reading the dropped files…", m_fetching: "Downloading the dropped image…",
+    m_fetch_fail: "couldn't download the image ({err})",
+    dd_tec_title: "Tectonic not found",
+    dd_tec_text: "Exporting SVG / PNG / PDF and the “precise” preview need Tectonic to compile LaTeX (recognition, live preview and .tex export still work). Run this command in a terminal to install it, then restart MathTran:",
+    dd_tec_hint: "For other ways to install it, see the <a href=\"https://tectonic-typesetting.github.io/\" target=\"_blank\" rel=\"noopener\">Tectonic website</a>. You can reopen this help later with “⚠ tectonic not found” at the bottom right.",
+    dd_copy: "Copy command", dd_copied: "Copied",
     m_removed: "Removed {n} images from the list (results stay in the cache and come back when you add them again)",
     m_removed_one: "Removed 1 image from the list (its result stays in the cache and comes back when you add it again)",
     m_ocr_empty: "Nothing to recognize (“{scope}” has no images)",
@@ -1096,8 +1118,9 @@ document.addEventListener("drop", e => {
 });
 async function entriesFromDrop(dt) {
   const out = [];
-  // webkitGetAsEntry 必須在 drop 事件同步階段呼叫，所以先取出 entry 再 await
+  // webkitGetAsEntry、getData 都必須在 drop 事件同步階段呼叫，所以先全部取出再 await
   const ents = [...dt.items].filter(i => i.kind === "file").map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  const uriList = dt.getData("text/uri-list"), html = dt.getData("text/html"), plain = dt.getData("text/plain");
   const walk = async (entry, path) => {
     if (entry.isFile) {
       out.push({ file: await new Promise((res, rej) => entry.file(res, rej)), name: path + entry.name });
@@ -1111,7 +1134,38 @@ async function entriesFromDrop(dt) {
   };
   if (ents.length) for (const e of ents) await walk(e, "");
   else for (const f of dt.files) out.push({ file: f, name: f.name });
+  if (!out.length) out.push(...await entriesFromDropText(uriList, html, plain));
+  if (!out.length) throw new Error(t("m_drop_none"));
   return out;
+}
+// 拿不到檔案、只有路徑或網址時（Linux 桌面版的 WebKitGTK）：
+// 檔案總管 → 桌面版從 GTK 拿到路徑並讀檔；網頁圖片 → <img src> 網址，交給桌面版下載
+async function entriesFromDropText(uriList, html, plain) {
+  const api = window.pywebview && window.pywebview.api;
+  const toEntry = r => ({ file: new File([b64ToBytes(r.b64)], r.name.split("/").pop(), { type: r.type }), name: r.name });
+  if (api && api.take_dropped_paths) {   // 桌面版從 GTK 拿到的檔案總管路徑（網頁圖片拖放時會是空的）
+    const got = await api.take_dropped_paths();
+    if (got.length) { status("m_reading_drop"); return got.map(toEntry); }
+  }
+  let src = "";
+  if (html) src = new DOMParser().parseFromString(html, "text/html").querySelector("img[src]")?.getAttribute("src") || "";
+  if (!src) src = (uriList || "").split(/\r?\n/).find(l => /^(https?|data):/i.test(l.trim()))?.trim() || "";
+  if (!src && /^(https?|data):\S+$/i.test((plain || "").trim())) src = plain.trim();
+  if (!src) return [];
+  if (/^data:image\//i.test(src)) {   // 網頁內嵌的圖片，直接解碼
+    const blob = await (await fetch(src)).blob();
+    return [{ file: new File([blob], `image.${(blob.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: blob.type }), name: `image.${(blob.type.split("/")[1] || "png").replace("jpeg", "jpg")}` }];
+  }
+  if (!/^https?:/i.test(src) || !(api && api.fetch_dropped_image)) return [];
+  status("m_fetching");
+  const r = await api.fetch_dropped_image(src);
+  if (r.error) throw new Error(t("m_fetch_fail", { err: r.error }));
+  return [toEntry(r)];
+}
+function b64ToBytes(b64) {
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
 }
 
 // ====================== 清單操作 ======================
@@ -1402,6 +1456,18 @@ $("keySave").onclick = async () => {
   }
   health();
 };
+// 缺少 Tectonic：跳出說明與該系統的安裝指令（安裝包已附帶 tectonic，不會出現）
+const TECTONIC_CMD = { win32: "scoop install tectonic", darwin: "brew install tectonic", linux: "brew install tectonic" };
+function showTectonicHelp() {
+  $("depCmd").textContent = TECTONIC_CMD[S.platform] || TECTONIC_CMD.linux;
+  $("depCopy").textContent = t("dd_copy");
+  if (!$("depDlg").open) $("depDlg").showModal();
+}
+$("depClose").onclick = () => $("depDlg").close();
+$("depCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("depCmd").textContent); $("depCopy").textContent = t("dd_copied"); }
+  catch (e) { getSelection().selectAllChildren($("depCmd")); }   // 剪貼簿被擋時，選取文字讓使用者自己按 Ctrl+C
+};
 async function health() {
   try {
     const h = await (await apiFetch("/api/health")).json();
@@ -1409,6 +1475,10 @@ async function health() {
     const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
     const model = h.model ? `<span title="${esc(t("h_model_tip"))}">${esc(t("h_model", { model: h.model }))}</span>　` : "";
     $("health").innerHTML = model + item(h.api_key, "h_key_ok", "h_key_bad") + "　" + item(h.tectonic, "h_tec_ok", "h_tec_bad");
+    S.platform = h.platform;
+    const tecBad = [...$("health").querySelectorAll(".bad")].find(e => e.textContent === t("h_tec_bad"));
+    if (!h.tectonic && tecBad) { tecBad.style.cursor = "pointer"; tecBad.onclick = showTectonicHelp; }
+    if (!h.tectonic && !S.tecWarned) { S.tecWarned = true; showTectonicHelp(); }
     const dot = $("keyBtn").querySelector(".dot"); if (dot) dot.hidden = !!h.api_key;   // 還沒設定 API key：圖示右上角顯示紅點
     $("moreDot").hidden = !!h.api_key;   // 面板收起來時，「…」按鈕上也要看得到提醒
   } catch (e) { /* 伺服器暫時沒回應就維持原狀 */ }

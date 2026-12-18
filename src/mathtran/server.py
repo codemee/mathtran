@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import re
+import sys
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -95,6 +96,7 @@ def health():
         "tectonic": render.tectonic_available(),   # 含安裝包附帶的 tectonic
         "version": __version__,
         "model": config.get_model(),   # 目前辨識用的模型（狀態列右側顯示）
+        "platform": sys.platform,      # 頁面據此顯示對應系統的安裝指令（win32 / darwin / linux）
     }
 
 

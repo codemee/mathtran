@@ -341,8 +341,12 @@ def gui_cmd(
     native_titlebar: bool = typer.Option(False, "--native-titlebar", help="Windows：使用系統標題列（預設是無標題列、工具列兼任）"),
 ):
     """啟動桌面視窗。"""
-    from .desktop import main
+    from .desktop import linux_gui_problem, main, setup_message, show_setup_dialog
 
+    problem = linux_gui_problem()
+    if problem:   # 先擋下來：否則 pywebview 只會丟出一大段英文 traceback
+        show_setup_dialog(*problem)   # 從應用程式選單啟動時看不到終端機，所以也跳訊息視窗
+        _fail(setup_message(*problem))
     main(native_titlebar=native_titlebar)
 
 

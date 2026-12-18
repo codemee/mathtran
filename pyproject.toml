@@ -39,6 +39,12 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
 ]
 
+[project.optional-dependencies]
+# Linux 桌面視窗（mathtran gui）用系統的 GTK + WebKitGTK 顯示，需要 PyGObject；
+# 它要現場編譯，系統得先有 libcairo2-dev、libgirepository-2.0-dev（見 README「Linux 桌面版」）。
+# 不放進必要相依：只用命令列或瀏覽器版的 Linux 使用者不必裝編譯工具。Windows / macOS 不受影響。
+gtk = ["PyGObject>=3.50; sys_platform == 'linux'"]
+
 [project.urls]
 Homepage = "https://github.com/codemee/mathtran"
 Source = "https://github.com/codemee/mathtran"

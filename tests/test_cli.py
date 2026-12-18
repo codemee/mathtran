@@ -175,3 +175,17 @@ def test_cli_png_options(tmp_path):
     assert im.mode == "RGBA" and round(im.info["dpi"][0]) == 600
     assert runner.invoke(app, ["render", "x", "-o", str(out), "--png-dpi", "150"]).exit_code == 2
     assert runner.invoke(app, ["render", "x", "-o", str(out), "--png-bg", "red"]).exit_code == 2
+
+
+
+def test_gui_without_gtk_shows_dialog_and_install_steps(monkeypatch):
+    import mathtran.desktop as desktop
+
+    called, shown = [], []
+    monkeypatch.setattr(desktop, "linux_gui_problem", lambda: ("gtk_missing", ["sudo apt install x", "uv sync --extra gtk"]))
+    monkeypatch.setattr(desktop, "show_setup_dialog", lambda key, cmds: shown.append(key) or True)
+    monkeypatch.setattr(desktop, "main", lambda **kw: called.append(kw))
+    r = runner.invoke(app, ["gui"])
+    assert r.exit_code == 1 and not called          # 不開視窗，也沒有 traceback
+    assert shown == ["gtk_missing"]                 # 有跳訊息視窗
+    assert "uv sync --extra gtk" in r.output and "mathtran serve" in r.output

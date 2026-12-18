@@ -74,6 +74,19 @@
    之後更新用 `uv tool upgrade mathtran`
 3. 啟動：`mathtran gui`（或 `mathtran serve` 在瀏覽器使用）
 
+### Linux 桌面版（`mathtran gui`）
+
+Linux 的桌面視窗用系統的 GTK + WebKitGTK 顯示，要另外裝系統套件與 Python 套件（只用命令列或 `mathtran serve` 不需要）：
+
+| 步驟 | 指令（Debian / Ubuntu） |
+|---|---|
+| ① 系統套件 | `sudo apt install libcairo2-dev libgirepository-2.0-dev gir1.2-webkit2-4.1` |
+| ② MathTran 加上 GTK 支援 | `uv tool install "mathtran[gtk]"`（已安裝過：加上 `--reinstall`） |
+
+- 缺少套件時，執行 `mathtran gui` 會跳出訊息視窗，列出缺什麼和參考的安裝指令（可按「複製指令」）
+- ① 必須用 apt 安裝：PyGObject 要跟系統的 GTK、WebKitGTK 用同一套函式庫，Homebrew 的版本不相容
+- 其他發行版請安裝對應的 cairo、gobject-introspection、WebKitGTK 開發套件
+
 ### 設定 API key
 
 圖片辨識需要 Anthropic API key（只做「LaTeX → SVG / PNG / PDF / .tex」或「Word 檔 → LaTeX」不需要）。擇一：
@@ -355,7 +368,8 @@ echo '\begin{pmatrix}a&b\\c&d\end{pmatrix}' | mathtran render - -o matrix.svg
 | 狀況 | 原因與處理 |
 |---|---|
 | 狀態列顯示「⚠ 未設定 API key」 | 依「安裝」第 3 步設定 |
-| 狀態列顯示「⚠ 找不到 tectonic」 | 執行 `scoop install tectonic`（或 `brew install tectonic`），重開 MathTran |
+| 開啟時跳出「找不到 Tectonic」說明視窗，或狀態列顯示「⚠ 找不到 tectonic」 | 照視窗裡的指令安裝（Windows：`scoop install tectonic`；macOS / Linux：`brew install tectonic`），重開 MathTran。點狀態列的警告可再次開啟說明 |
+| Linux 執行 `mathtran gui` 跳出「缺少必要的套件」 | 照視窗裡的指令安裝，見「[Linux 桌面版](#linux-桌面版mathtran-gui)」；或先用 `mathtran serve` |
 | 第一次匯出等很久 | Tectonic 正在下載套件，請保持連網並耐心等待 |
 | 找不到中文字型 | 安裝字型，或設定 `MATHTRAN_CJK_FONT` 為你系統上的字型名稱 |
 | Windows 安裝包一開啟就出現「Unhandled exception in script」，內容有 `Failed to resolve Python.Runtime.Loader.Initialize …` | 這是 **0.1.0 的 Windows 安裝包才有的問題**（瀏覽器下載的 ZIP 解壓縮後，檔案帶有「來自網際網路」標記，.NET 因此拒絕載入元件），**0.1.1 起已修正**。0.1.0 的解法：把資料夾裡所有檔案解除封鎖——在 PowerShell 執行 `Get-ChildItem -Recurse <解壓縮後的資料夾> \| Unblock-File`，或對 ZIP 按右鍵 →「內容」→ 勾選「解除封鎖」後**重新解壓縮** |

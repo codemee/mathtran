@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### 繁體中文
+
+- 修正 Linux 桌面版（`mathtran gui`）無法拖放：從檔案總管拖檔案或資料夾、從網頁拖圖片，現在都能加入清單（WebKitGTK 只交出路徑或網址，改由桌面版讀檔或下載）
+- 拖進來的內容沒有圖片或 Word 檔、或網頁圖片下載失敗時，會顯示訊息，不再沒反應
+- Linux 桌面版缺少 GTK 的 Python 套件（PyGObject）或 WebKitGTK 時，`mathtran gui` 會跳出訊息視窗，列出參考的安裝指令（可一鍵複製），不再只丟出一大段錯誤；新增 `mathtran[gtk]` 選用套件（從原始碼執行：`uv sync --extra gtk`）
+- 找不到 Tectonic 時，開啟程式會跳出說明視窗，附上該系統的安裝指令與「複製指令」按鈕；點狀態列的「⚠ 找不到 tectonic」可再次開啟
+- README 新增「Linux 桌面版」安裝說明
+
+### English
+
+- Fix drag and drop in the Linux desktop app (`mathtran gui`): files and folders from the file manager and images from web pages can now be added (WebKitGTK only hands over paths or URLs, so the desktop app reads or downloads them)
+- Dropping something with no images or Word files, or a web image that fails to download, now shows a message instead of doing nothing
+- On Linux, when GTK's Python package (PyGObject) or WebKitGTK is missing, `mathtran gui` shows a message window with the install commands (one-click copy) instead of a long traceback; new optional `mathtran[gtk]` extra (from source: `uv sync --extra gtk`)
+- When Tectonic is missing, a help window opens at startup with the install command for your system and a "Copy command" button; click "⚠ tectonic not found" in the status bar to reopen it
+- README: new "Linux desktop app" install section
+
 ## [0.2.0] - 2026-12-18
 
 Word 方程式匯入與 PNG 匯出。 / Word equation import and PNG export.
